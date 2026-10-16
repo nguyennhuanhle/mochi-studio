@@ -51,7 +51,7 @@ pub async fn run() -> anyhow::Result<()> {
     ap(&mut s, EditOp::SetLook { clip_id: c3.clone(), look: Look { device: DeviceFrame::Browser, saturation: -100.0, brightness: 20.0, border_width: 6.0, border_color: "#E2557B".into(), corner_radius: 4.0, ..Default::default() } })?;
 
     // Overlay: chữ chạy keyframe (trái → phải, xoay 0 → 90°), mũi tên, khung chữ nhật, callout, spotlight.
-    let overlay = |content: ClipContent, start: f64, dur: f64| EditOp::AddOverlay { content, start: secs(start), duration: secs(dur), track_id: None };
+    let overlay = |content: ClipContent, start: f64, dur: f64| EditOp::AddOverlay { content, start: secs(start), duration: secs(dur), track_id: None, transition_in: None, transition_out: None, transform: None };
     ap(&mut s, overlay(ClipContent::Text { text: "Keyframe ✓".into(), font: "Segoe UI".into(), size_px: 56.0, color: "#FFFFFF".into(), background: Some("#1D1B26CC".into()) }, 0.0, 3.0))?;
     let text_id = s.project().clips.iter().find(|c| matches!(c.content, ClipContent::Text { .. })).unwrap().id.clone();
     let kf = |at: f64, x: f64, rot: f64| Keyframe { at: secs(at), x, y: 0.2, scale: 1.0, rotation: rot, opacity: 1.0, easing: Easing::Linear };
@@ -127,8 +127,8 @@ pub async fn run() -> anyhow::Result<()> {
     let adir = root.join("Alpha.mochi");
     let mut a = EditorSession::create(&adir, "Alpha").map_err(|e| anyhow::anyhow!(e.to_string()))?;
     ap(&mut a, EditOp::SetCanvas { width: 640, height: 360 })?;
-    ap(&mut a, EditOp::AddOverlay { content: ClipContent::Text { text: "Trong suốt".into(), font: "Segoe UI".into(), size_px: 48.0, color: "#FFFFFF".into(), background: Some("#E2557BFF".into()) }, start: secs(0.0), duration: secs(1.0), track_id: None })?;
-    ap(&mut a, EditOp::AddOverlay { content: ClipContent::Shape { shape: ShapeKind::Arrow, x0: 0.1, y0: 0.2, x1: 0.4, y1: 0.4, stroke: "#FFD54A".into(), stroke_width: 8.0, fill: None }, start: secs(0.0), duration: secs(1.0), track_id: None })?;
+    ap(&mut a, EditOp::AddOverlay { content: ClipContent::Text { text: "Trong suốt".into(), font: "Segoe UI".into(), size_px: 48.0, color: "#FFFFFF".into(), background: Some("#E2557BFF".into()) }, start: secs(0.0), duration: secs(1.0), track_id: None, transition_in: None, transition_out: None, transform: None })?;
+    ap(&mut a, EditOp::AddOverlay { content: ClipContent::Shape { shape: ShapeKind::Arrow, x0: 0.1, y0: 0.2, x1: 0.4, y1: 0.4, stroke: "#FFD54A".into(), stroke_width: 8.0, fill: None }, start: secs(0.0), duration: secs(1.0), track_id: None, transition_in: None, transition_out: None, transform: None })?;
     a.save(false).map_err(|e| anyhow::anyhow!(e.to_string()))?;
     drop(a);
     let webm = root.join("alpha.webm");

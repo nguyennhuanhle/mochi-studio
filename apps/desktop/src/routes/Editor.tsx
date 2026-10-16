@@ -24,6 +24,7 @@ import ExportDialog from "../components/ExportDialog";
 import MarkersDialog from "../components/MarkersDialog";
 import CaptionsDialog from "../components/CaptionsDialog";
 import BrandDialog from "../components/BrandDialog";
+import BrandKitDialog from "../components/BrandKitDialog";
 import CommandPalette, { type PaletteCommand } from "../components/CommandPalette";
 import CutReviewDialog from "../components/CutReviewDialog";
 import TranscriptPanel from "../components/TranscriptPanel";
@@ -71,6 +72,7 @@ export default function Editor() {
   const [exporting, setExporting] = useState(false);
   const [showMarkers, setShowMarkers] = useState(false);
   const [showBrand, setShowBrand] = useState(false);
+  const [showBrandKit, setShowBrandKit] = useState(false);
   const [showCaptions, setShowCaptions] = useState(false);
   // E22 (v2): bảng lệnh Ctrl+K.
   const [palette, setPalette] = useState(false);
@@ -482,6 +484,10 @@ export default function Editor() {
         apply({ op: "editRanges", cuts: [{ start: inOut.start, end: inOut.end }], speedRanges: [], speed: 1 }).then((ok) => ok && setInOut({ start: null, end: null })),
     },
     { id: "brand", label: t("brand.title"), run: () => setShowBrand(true) },
+    { id: "brandKit", label: t("brandkit.title"), run: () => setShowBrandKit(true) },
+    { id: "music", label: t("brandkit.paletteMusic"), run: () => setShowBrandKit(true) },
+    { id: "logo", label: t("brandkit.paletteLogo"), run: () => setShowBrandKit(true) },
+    { id: "intro", label: t("brandkit.paletteIntro"), run: () => setShowBrandKit(true) },
     { id: "text", label: t("polish.addText"), run: () => addOverlay("text") },
     { id: "blur", label: t("polish.addBlur"), run: () => addOverlay("blur") },
     { id: "callout", label: t("callout.add"), run: () => addOverlay("callout") },
@@ -731,6 +737,9 @@ export default function Editor() {
         <button onClick={() => setShowBrand(true)} title={t("brand.title")}>
           🎨
         </button>
+        <button onClick={() => setShowBrandKit(true)} title={t("brandkit.title")}>
+          🏷 {t("brandkit.button")}
+        </button>
         <button onClick={() => setShowCaptions(true)} title={t("captions.title")}>
           💬 {view.project.captions?.length ?? 0}
         </button>
@@ -820,6 +829,7 @@ export default function Editor() {
         />
       )}
       {showBrand && <BrandDialog onClose={() => setShowBrand(false)} />}
+      {showBrandKit && <BrandKitDialog view={view} apply={apply} onView={setView} onError={showError} onClose={() => setShowBrandKit(false)} />}
       {showCaptions && (
         <CaptionsDialog view={view} playhead={playhead} apply={apply} onClose={() => setShowCaptions(false)} onSeek={(at) => commands.playerSeek(at)} />
       )}

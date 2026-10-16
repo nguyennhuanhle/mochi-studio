@@ -44,6 +44,9 @@ function SecsInput(props: { value: number; onCommit: (v: number) => void }) {
 }
 
 /** E05–E08: hiệu ứng của clip bản quay (nền, con trỏ, webcam, zoom). */
+/** E21 (v2): tên các mẫu gradient động (theo thứ tự danh mục của Cap). */
+const ANIMATED_PRESETS = ["Golden Hour", "Cool Candy", "Sherbet", "Good Energy", "Rain Light", "Blush Aqua", "Blossom", "Moonlit", "Deep Reef", "Ultraviolet", "Nightfall Bloom", "Ember Bloom"];
+
 export default function RecordingInspector(props: {
   clip: Clip;
   fx: RecordingFx;
@@ -83,7 +86,7 @@ export default function RecordingInspector(props: {
   const keys: KeysFx = fx.keys ?? { enabled: false, position: "bottomCenter", size: 50 };
   const setKeys = (patch: Partial<KeysFx>) => set((f) => ({ ...f, keys: { ...keys, ...patch } }));
   // Kiểu nền trước khi tắt "Nền & khung" → bật lại thì trả về kiểu đó.
-  const [lastKind, setLastKind] = useState<"color" | "gradient" | "image">(bg.kind === "none" ? "gradient" : bg.kind);
+  const [lastKind, setLastKind] = useState<"color" | "gradient" | "image" | "animated">(bg.kind === "none" ? "gradient" : bg.kind);
   useEffect(() => {
     if (bg.kind !== "none") setLastKind(bg.kind);
   }, [bg.kind]);
@@ -115,6 +118,7 @@ export default function RecordingInspector(props: {
               { value: "color", label: t("polish.bgColor") },
               { value: "gradient", label: t("polish.bgGradient") },
               { value: "image", label: t("polish.bgImage") },
+              { value: "animated", label: t("polish.bgAnimated") },
             ]}
             onChange={(kind) => set((f) => ({ ...f, background: { ...f.background, kind } }))}
           />
@@ -126,6 +130,28 @@ export default function RecordingInspector(props: {
           <>
             <ColorField label={t("polish.color2")} value={bg.color2} onCommit={(color2) => set((f) => ({ ...f, background: { ...f.background, color2 } }))} />
             <Slider label={t("polish.angle")} value={bg.angle} min={0} max={360} format={(v) => `${Math.round(v)}°`} onCommit={(angle) => set((f) => ({ ...f, background: { ...f.background, angle } }))} />
+          </>
+        )}
+        {/* E21 (v2): gradient động — mẫu của Cap, hoặc hai màu thương hiệu. */}
+        {bg.kind === "animated" && (
+          <>
+            <Select
+              label={t("polish.animatedPreset")}
+              value={String(bg.animatedPreset ?? 0)}
+              options={ANIMATED_PRESETS.map((name, i) => ({ value: String(i), label: name }))}
+              onChange={(v) => set((f) => ({ ...f, background: { ...f.background, animatedPreset: Number(v) } }))}
+            />
+            <Check
+              label={t("polish.animatedBrand")}
+              checked={bg.animatedBrand ?? false}
+              onChange={(animatedBrand) => set((f) => ({ ...f, background: { ...f.background, animatedBrand } }))}
+            />
+            {bg.animatedBrand && (
+              <>
+                <ColorField label={t("polish.color")} value={bg.color} onCommit={(color) => set((f) => ({ ...f, background: { ...f.background, color } }))} />
+                <ColorField label={t("polish.color2")} value={bg.color2} onCommit={(color2) => set((f) => ({ ...f, background: { ...f.background, color2 } }))} />
+              </>
+            )}
           </>
         )}
         {bg.kind === "image" && (

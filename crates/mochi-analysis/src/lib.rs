@@ -11,6 +11,7 @@ pub mod activity;
 pub mod align;
 pub mod fillers;
 pub mod vad;
+pub mod voice;
 
 use mochi_project::Ticks;
 use serde::{Deserialize, Serialize};

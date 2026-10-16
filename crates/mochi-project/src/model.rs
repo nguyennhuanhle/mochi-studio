@@ -63,6 +63,41 @@ pub struct Project {
     pub captions: Vec<Caption>,
     #[serde(default)]
     pub caption_style: CaptionStyle,
+    /// E21 (v2): logo / watermark phủ cả video (ảnh là một media của project).
+    #[serde(default)]
+    pub watermark: Option<Watermark>,
+}
+
+/// E21 (v2): logo / watermark cho cả video.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Watermark {
+    /// Media ảnh trong project.
+    pub media_id: String,
+    pub corner: Corner,
+    /// Bề ngang logo / bề ngang khung: 0,03–0,5.
+    pub size: f64,
+    /// 0,05–1.
+    pub opacity: f64,
+    /// Khoảng cách tới mép / cạnh ngắn của khung: 0–0,2.
+    pub margin: f64,
+}
+
+impl Default for Watermark {
+    fn default() -> Self {
+        Self { media_id: String::new(), corner: Corner::TopRight, size: 0.12, opacity: 0.85, margin: 0.03 }
+    }
+}
+
+impl Watermark {
+    pub fn clamped(mut self) -> Self {
+        let f = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        let d = Self::default();
+        self.size = f(self.size, 0.03, 0.5, d.size);
+        self.opacity = f(self.opacity, 0.05, 1.0, d.opacity);
+        self.margin = f(self.margin, 0.0, 0.2, d.margin);
+        self
+    }
 }
 
 /// E14: marker — một mốc có tên trên timeline (nhảy tới, xuất mỗi marker một file).
@@ -422,6 +457,8 @@ pub enum DeviceFrame {
 pub struct AudioFx {
     /// Khử ồn (RNNoise).
     pub denoise: bool,
+    /// E11 / A7 (v2): khi bật khử ồn — mức "làm sạch giọng (mạnh)" bằng model học sâu DPDFNet thay RNNoise.
+    pub denoise_strong: bool,
     /// Chuẩn hóa độ to về −16 LUFS.
     pub normalize: bool,
     /// Nén (compressor) cho giọng nói đều hơn.
@@ -721,6 +758,7 @@ impl RecordingFx {
         b.rounding = clampf(b.rounding, 0.0, 100.0);
         b.shadow = clampf(b.shadow, 0.0, 100.0);
         b.motion_blur = clampf(b.motion_blur, 0.0, 1.0);
+        b.animated_preset = b.animated_preset.min(ANIMATED_PRESETS - 1);
         hex(&mut b.color, &d.background.color);
         hex(&mut b.color2, &d.background.color2);
         self.cursor.size = clampf(self.cursor.size, 50.0, 300.0);
@@ -787,7 +825,12 @@ pub enum BackgroundKind {
     Color,
     Gradient,
     Image,
+    /// E21 (v2): gradient động (bộ tạo nền động của Cap).
+    Animated,
 }
+
+/// E21 (v2): số mẫu gradient động có sẵn (danh mục của Cap).
+pub const ANIMATED_PRESETS: u8 = 12;
 
 /// E07: nền + khung.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -808,6 +851,10 @@ pub struct BackgroundFx {
     pub shadow: f64,
     /// 0–1, nhòe chuyển động khi zoom/pan.
     pub motion_blur: f64,
+    /// E21 (v2): mẫu gradient động (0–11, danh mục của Cap).
+    pub animated_preset: u8,
+    /// E21 (v2): gradient động dùng hai màu `color` → `color2` (màu thương hiệu) thay màu của mẫu.
+    pub animated_brand: bool,
 }
 
 impl Default for BackgroundFx {
@@ -822,6 +869,8 @@ impl Default for BackgroundFx {
             rounding: 35.0,
             shadow: 70.0,
             motion_blur: 0.5,
+            animated_preset: 0,
+            animated_brand: false,
         }
     }
 }

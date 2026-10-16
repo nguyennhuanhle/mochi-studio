@@ -80,6 +80,8 @@ pub struct BrandTheme {
     pub colors: Vec<String>,
     /// Họ font cho chữ mới (rỗng = font mặc định).
     pub font: String,
+    /// E21 (v2): logo của thương hiệu (file ảnh) — gợi ý sẵn khi thêm watermark.
+    pub logo: Option<std::path::PathBuf>,
 }
 
 impl Default for BrandTheme {
@@ -87,6 +89,7 @@ impl Default for BrandTheme {
         Self {
             colors: ["#FFFFFF", "#1D1B26", "#E2557B", "#FFD54A", "#4FC3F7", "#2F9E6B"].map(String::from).to_vec(),
             font: String::new(),
+            logo: None,
         }
     }
 }

@@ -144,6 +144,16 @@ pub enum EditOp {
         start: Ticks,
         duration: Ticks,
         track_id: Option<String>,
+        /// E21 (v2): mẫu intro / outro — hiệu ứng vào / ra và vị trí đặt sẵn (thiếu = như cũ).
+        #[serde(default)]
+        #[specta(optional)]
+        transition_in: Option<mochi_project::Transition>,
+        #[serde(default)]
+        #[specta(optional)]
+        transition_out: Option<mochi_project::Transition>,
+        #[serde(default)]
+        #[specta(optional)]
+        transform: Option<Transform>,
     },
     /// E10: sửa nội dung chữ / vùng làm mờ.
     #[serde(rename_all = "camelCase")]
@@ -159,11 +169,103 @@ pub enum EditOp {
     /// R16 (v2): chèn khoảng trống tại `at` trên mọi track không khóa (đẩy các clip phía sau).
     #[serde(rename_all = "camelCase")]
     InsertGap { at: Ticks, duration: Ticks },
+    /// E21 (v2): đặt / bỏ logo (watermark) cho cả video.
+    #[serde(rename_all = "camelCase")]
+    SetWatermark { watermark: Option<mochi_project::Watermark> },
+    /// E21 (v2): lặp clip tiếng cho vừa video — nối các bản sao liền nhau tới hết phần hình (track hình /
+    /// overlay), bản cuối cắt ngắn và mờ dần 2 s. Chạy lại thì dựng lại chuỗi bản sao.
+    #[serde(rename_all = "camelCase")]
+    LoopToFill { clip_id: String },
+    /// E21 (v2): nhiều thao tác thành một bước hoàn tác (mẫu intro / outro). Lỗi ở bất kỳ bước nào → không đổi gì.
+    #[serde(rename_all = "camelCase")]
+    Batch { ops: Vec<EditOp> },
+}
+
+/// E21 (v2): xem `EditOp::LoopToFill`.
+fn loop_to_fill(p: &mut Project, clip_id: &str) -> Result<(), TimelineError> {
+    let first = p.clips.iter().find(|c| c.id == clip_id).cloned().ok_or_else(|| not_found(format!("clip {clip_id}")))?;
+    ensure_unlocked(p, &first.track_id)?;
+    let media = first.media_id.clone().ok_or_else(|| TimelineError::Invalid { detail: "clip không có media".into() })?;
+    // Bỏ chuỗi bản sao cũ: clip cùng media, cùng track, nối liền phía sau.
+    let mut end = first.end();
+    loop {
+        let next = p.clips.iter().position(|c| c.id != first.id && c.track_id == first.track_id && c.media_id.as_deref() == Some(&media) && (c.start.0 - end.0).abs() <= 1);
+        match next {
+            Some(i) => {
+                end = p.clips[i].end();
+                p.clips.remove(i);
+            }
+            None => break,
+        }
+    }
+    // Hết phần hình: cuối cùng của các clip trên track hình / overlay; không có thì cả timeline (trừ track này).
+    let visual = p
+        .clips
+        .iter()
+        .filter(|c| p.tracks.iter().any(|t| t.id == c.track_id && t.kind != TrackKind::Audio))
+        .map(|c| c.end())
+        .max();
+    let target = visual.unwrap_or_else(|| p.clips.iter().filter(|c| c.track_id != first.track_id).map(|c| c.end()).max().unwrap_or(first.end()));
+    let piece = first.duration();
+    if piece.0 <= 0 {
+        return Err(TimelineError::Invalid { detail: "clip rỗng".into() });
+    }
+    let fade = Ticks::from_secs(2.0);
+    let i0 = p.clips.iter().position(|c| c.id == first.id).unwrap();
+    if target <= first.end() {
+        // Video ngắn hơn một vòng: cắt chính clip này.
+        let c = &mut p.clips[i0];
+        if target > c.start + MIN_CLIP {
+            c.source_out = c.source_in + Ticks(((target - c.start).0 as f64 * c.speed).round() as i64);
+            c.fade_out = fade.min(c.duration());
+        }
+        return Ok(());
+    }
+    p.clips[i0].fade_out = Ticks::ZERO;
+    let mut at = first.end();
+    let mut n = 0;
+    while at < target && n < 10_000 {
+        let mut c = first.clone();
+        c.id = uuid::Uuid::new_v4().to_string();
+        c.start = at;
+        c.fade_in = Ticks::ZERO;
+        c.fade_out = Ticks::ZERO;
+        c.group = None;
+        let left = target - at;
+        if left < piece {
+            c.source_out = c.source_in + Ticks((left.0 as f64 * c.speed).round() as i64);
+        }
+        if c.duration() < MIN_CLIP {
+            break;
+        }
+        at = c.end();
+        p.clips.push(c);
+        n += 1;
+    }
+    if let Some(last) = p.clips.iter_mut().filter(|c| c.track_id == first.track_id && c.media_id.as_deref() == Some(&media)).max_by_key(|c| c.start) {
+        last.fade_out = fade.min(last.duration());
+    }
+    Ok(())
 }
 
 pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), TimelineError> {
     match op {
         EditOp::InsertGap { at, duration } => crate::warp::insert_gap(p, Ticks(at.0.max(0)), *duration)?,
+        EditOp::SetWatermark { watermark } => {
+            if let Some(w) = watermark {
+                let ok = p.media.iter().any(|m| m.id == w.media_id && m.kind == mochi_project::MediaKind::Image);
+                if !ok {
+                    return Err(TimelineError::Invalid { detail: "logo phải là một ảnh trong project".into() });
+                }
+            }
+            p.watermark = watermark.clone().map(|w| w.clamped());
+        }
+        EditOp::LoopToFill { clip_id } => loop_to_fill(p, clip_id)?,
+        EditOp::Batch { ops } => {
+            for op in ops {
+                apply_in_place(p, op)?;
+            }
+        }
         EditOp::EditRanges { cuts, speed_ranges, speed } => {
             let speed = if speed.is_finite() && *speed > 0.0 { *speed } else { 1.0 };
             let speeds: &[mochi_project::TimeRange] = if (speed - 1.0).abs() < 1e-9 { &[] } else { speed_ranges };
@@ -517,7 +619,7 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
             p.canvas.width = (*width).clamp(240, 7680) & !1;
             p.canvas.height = (*height).clamp(240, 7680) & !1;
         }
-        EditOp::AddOverlay { content, start, duration, track_id } => {
+        EditOp::AddOverlay { content, start, duration, track_id, transition_in, transition_out, transform } => {
             if !content.is_overlay() {
                 return Err(TimelineError::WrongTrackKind);
             }
@@ -547,12 +649,12 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
                 fade_in: Ticks::ZERO,
                 fade_out: Ticks::ZERO,
                 muted: false,
-                transform: is_text.then_some(Transform { x: 0.5, y: 0.85, scale: 1.0, opacity: 1.0, rotation: 0.0 }),
+                transform: transform.or(is_text.then_some(Transform { x: 0.5, y: 0.85, scale: 1.0, opacity: 1.0, rotation: 0.0 })),
                 content: sanitize_overlay(content.clone()),
                 hold: None,
                 keyframes: vec![],
-                transition_in: None,
-                transition_out: None,
+                transition_in: *transition_in,
+                transition_out: *transition_out,
                 look: Default::default(),
                 audio_fx: Default::default(),
                 group: None,
@@ -1177,6 +1279,9 @@ mod tests {
                 start: Ticks::ZERO,
                 duration: Ticks::from_secs(2.0),
                 track_id: None,
+                transition_in: None,
+                transition_out: None,
+                transform: None,
             },
         )
         .unwrap();
@@ -1197,7 +1302,7 @@ mod tests {
         let a = p.clips[0].id.clone();
         p = crate::apply(&p, &EditOp::DetachAudio { clip_id: a }).unwrap();
         let text = ClipContent::Text { text: "x".into(), font: String::new(), size_px: 40.0, color: "#FFFFFF".into(), background: None };
-        p = crate::apply(&p, &EditOp::AddOverlay { content: text, start: Ticks::from_secs(4.0), duration: Ticks::from_secs(2.0), track_id: None }).unwrap();
+        p = crate::apply(&p, &EditOp::AddOverlay { content: text, start: Ticks::from_secs(4.0), duration: Ticks::from_secs(2.0), track_id: None, transition_in: None, transition_out: None, transform: None }).unwrap();
         p = crate::apply(&p, &EditOp::AddMarker { at: Ticks::from_secs(8.0), label: "m".into() }).unwrap();
         let w = |a: f64, b: f64, t: &str| mochi_project::CaptionWord { start: Ticks::from_secs(a), end: Ticks::from_secs(b), text: t.into(), p: None };
         let cap = mochi_project::Caption {

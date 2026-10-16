@@ -5,7 +5,7 @@ import { commands, type BrandTheme } from "../bindings";
  * E14: theme thương hiệu (màu gợi ý + font cho chữ mới), lưu trong cài đặt.
  * Kho nhỏ dùng chung cho mọi ô màu: nạp một lần, cập nhật khi người dùng sửa.
  */
-let brand: BrandTheme = { colors: [], font: "" };
+let brand: BrandTheme = { colors: [], font: "", logo: null };
 const listeners = new Set<() => void>();
 let loaded = false;
 
@@ -33,7 +33,7 @@ export function useBrand(): BrandTheme {
 
 export async function saveBrand(next: BrandTheme) {
   const colors = next.colors.filter((c) => /^#[0-9A-Fa-f]{6}$/.test(c)).slice(0, 8);
-  const clean = { colors, font: next.font.trim().slice(0, 80) };
+  const clean = { colors, font: next.font.trim().slice(0, 80), logo: next.logo ?? null };
   const s = await commands.settingsGet();
   await commands.settingsSet({ ...s, brand: clean });
   setLocal(clean);

@@ -411,6 +411,9 @@ impl Renderer {
                 self.clip_layers(project, c, m, paths, t, exact, (cw, ch), scale, &mut layers, &mut stats).await;
             }
         }
+        if let Some(layer) = self.watermark_layer(project, paths, (cw, ch)).await {
+            layers.push(layer);
+        }
         // E13 / X05 (v1): phụ đề "đốt" vào hình khi bật hiện.
         if let Some(layer) = self.caption_layer(project, t, (cw, ch)) {
             layers.push(layer);
@@ -715,25 +718,8 @@ impl Renderer {
         cw: u32,
         ch: u32,
     ) -> Option<GpuFrame> {
-        if self.failed.contains_key(&item.id) {
+        if !self.ensure_source(item, paths).await {
             return None;
-        }
-        let path = paths.get(&item.id)?;
-        if self.source_paths.get(&item.id).is_some_and(|p| p != path) {
-            self.sources.remove(&item.id);
-        }
-        if !self.sources.contains_key(&item.id) {
-            self.source_paths.insert(item.id.clone(), path.clone());
-            match Source::open(&self.gpu, item, path).await {
-                Ok(s) => {
-                    self.sources.insert(item.id.clone(), s);
-                }
-                Err(e) => {
-                    tracing::warn!("mở nguồn {} lỗi: {e:#}", item.name);
-                    self.failed.insert(item.id.clone(), format!("{e:#}"));
-                    return None;
-                }
-            }
         }
         let source = self.sources.get_mut(&item.id)?;
         // Ảnh tĩnh bỏ qua thời gian; GIF động (E01) cần thời gian trong clip để phát. Lúc chuyển
@@ -749,6 +735,52 @@ impl Renderer {
         // E20 (v2): con trỏ quay về vị trí đầu clip → renderer cần biết đoạn media của clip.
         let window = fx.filter(|f| f.cursor.return_to_start).map(|_| (clip.source_in, clip.source_out));
         source.frame(&self.gpu, src_t, exact, fx, (cw, ch), window).await
+    }
+
+    /// Mở nguồn của media (một lần, mở lại khi đường dẫn đổi); false khi thiếu file / lỗi.
+    async fn ensure_source(&mut self, item: &MediaItem, paths: &HashMap<String, PathBuf>) -> bool {
+        if self.failed.contains_key(&item.id) {
+            return false;
+        }
+        let Some(path) = paths.get(&item.id) else { return false };
+        if self.source_paths.get(&item.id).is_some_and(|p| p != path) {
+            self.sources.remove(&item.id);
+        }
+        if !self.sources.contains_key(&item.id) {
+            self.source_paths.insert(item.id.clone(), path.clone());
+            match Source::open(&self.gpu, item, path).await {
+                Ok(s) => {
+                    self.sources.insert(item.id.clone(), s);
+                }
+                Err(e) => {
+                    tracing::warn!("mở nguồn {} lỗi: {e:#}", item.name);
+                    self.failed.insert(item.id.clone(), format!("{e:#}"));
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// E21 (v2): logo / watermark ở góc khung, trên mọi track, dưới phụ đề.
+    async fn watermark_layer(&mut self, project: &Project, paths: &HashMap<String, PathBuf>, (cw, ch): (u32, u32)) -> Option<Layer> {
+        let w = project.watermark.as_ref()?;
+        let item = project.media.iter().find(|m| m.id == w.media_id && m.kind == mochi_project::MediaKind::Image)?;
+        if !self.ensure_source(item, paths).await {
+            return None;
+        }
+        let frame = self.sources.get_mut(&item.id)?.frame(&self.gpu, Ticks::ZERO, true, None, (cw, ch), None).await?;
+        let (fw, fh) = (cw as f32, ch as f32);
+        let width = (w.size.clamp(0.03, 0.5) as f32 * fw).max(1.0);
+        let height = width * frame.height as f32 / frame.width.max(1) as f32;
+        let m = w.margin.clamp(0.0, 0.2) as f32 * fw.min(fh);
+        use mochi_project::Corner::*;
+        let x = if matches!(w.corner, TopLeft | BottomLeft) { m + width / 2.0 } else { fw - m - width / 2.0 };
+        let y = if matches!(w.corner, TopLeft | TopRight) { m + height / 2.0 } else { fh - m - height / 2.0 };
+        let mut q = Quad::new(Mode::Image, [x, y], [width / 2.0, height / 2.0]);
+        q.uv_max = frame.uv_max;
+        q.opacity = w.opacity.clamp(0.05, 1.0) as f32;
+        Some(Layer::Quad { frame: Some(frame), q })
     }
 
     fn ensure_output(&mut self, w: u32, h: u32) -> wgpu::Texture {

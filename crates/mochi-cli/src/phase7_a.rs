@@ -56,7 +56,7 @@ pub async fn run() -> anyhow::Result<()> {
 }
 
 /// Mũi tên con trỏ tổng hợp 32×32 (đen viền trắng) — không cần ảnh từ bản quay thật.
-fn synthetic_arrow(path: &std::path::Path) -> anyhow::Result<()> {
+pub(crate) fn synthetic_arrow(path: &std::path::Path) -> anyhow::Result<()> {
     let mut img = image::RgbaImage::new(32, 32);
     for y in 0..32u32 {
         for x in 0..32u32 {
@@ -73,7 +73,7 @@ fn synthetic_arrow(path: &std::path::Path) -> anyhow::Result<()> {
 }
 
 /// Số điểm ảnh khác nhau (tổng chênh RGB > 24).
-fn changed(a: &[u8], b: &[u8]) -> usize {
+pub(crate) fn changed(a: &[u8], b: &[u8]) -> usize {
     a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| (0..3).map(|c| (p[c] as i32 - q[c] as i32).abs()).sum::<i32>() > 24).count()
 }
 
@@ -260,6 +260,9 @@ fn export(root: &std::path::Path) -> anyhow::Result<()> {
         start: Ticks::ZERO,
         duration: Ticks::from_secs(2.0),
         track_id: None,
+        transition_in: None,
+        transition_out: None,
+        transform: None,
     })
     .map_err(e)?;
     s.save(false).map_err(e)?;

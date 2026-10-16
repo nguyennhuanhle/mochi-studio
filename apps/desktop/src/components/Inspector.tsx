@@ -83,6 +83,12 @@ export default function Inspector(props: {
           onCommit={(v) => props.apply({ op: "setClipSpeed", clipId: clip.id, speed: v })}
         />
         {/* E04 (v2): giữ cao độ giọng khi đổi tốc độ (mặc định bật). */}
+        {/* E21 (v2): nhạc nền — nối bản sao tới hết phần hình, bản cuối mờ dần. */}
+        {clip.content.type === "audio" && (
+          <button title={t("brandkit.loopHint")} onClick={() => props.apply({ op: "loopToFill", clipId: clip.id })}>
+            🔁 {t("brandkit.loop")}
+          </button>
+        )}
         {hasAudio && clip.speed !== 1 && (
           <label className="check" title={t("editor.keepPitchHint")}>
             <input type="checkbox" checked={clip.keepPitch ?? true} onChange={(e) => audio({ keepPitch: e.target.checked })} />

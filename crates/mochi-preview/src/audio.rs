@@ -34,12 +34,14 @@ struct Stream {
     stretch: f64,
     /// E11 (v1): độ to theo thời gian (chuẩn hóa, nén, ducking).
     analysis: Arc<crate::audiofx::Analysis>,
+    /// File tiếng gốc (khóa cache của bản làm sạch giọng mạnh).
+    source: Option<Arc<PathBuf>>,
 }
 
 impl Stream {
-    fn new(data: AudioData, media_offset: f64, from: f64, to: f64, rate: f64) -> Self {
+    fn new(data: AudioData, media_offset: f64, from: f64, to: f64, rate: f64, source: Option<PathBuf>) -> Self {
         let analysis = Arc::new(crate::audiofx::analyze(&data));
-        Self { data: Arc::new(data), media_offset, from, to, rate, stretch: 1.0, analysis }
+        Self { data: Arc::new(data), media_offset, from, to, rate, stretch: 1.0, analysis, source: source.map(Arc::new) }
     }
 
     /// E04 (v2): bản co giãn (giữ cao độ) của đoạn [w0, w1) giây trong media cho tốc độ `speed`.
@@ -60,6 +62,7 @@ impl Stream {
                 rate: self.rate,
                 stretch: speed,
                 analysis: self.analysis.clone(),
+                source: self.source.clone(),
             },
             None => self.clone(),
         }
@@ -91,9 +94,10 @@ impl Stream {
         Some(v0 + (v1 - v0) * (pos - i as f64) as f32)
     }
 
-    /// Bản đã khử ồn (cùng vị trí trong media).
-    fn denoised(&self) -> Self {
-        Self::new(crate::audiofx::denoise(&self.data), self.media_offset, self.from, self.to, self.rate)
+    /// Bản đã khử ồn (cùng vị trí trong media). `strong` (A7 v2): làm sạch giọng bằng DPDFNet.
+    fn denoised(&self, strong: bool) -> Self {
+        let data = if strong { crate::audiofx::clean_voice(&self.data, self.source.as_deref().map(|p| p.as_path())) } else { crate::audiofx::denoise(&self.data) };
+        Self::new(data, self.media_offset, self.from, self.to, self.rate, self.source.as_deref().cloned())
     }
 
     /// Độ to momentary (LUFS) tại thời điểm `media_secs` của media; ngoài luồng → im lặng.
@@ -122,7 +126,7 @@ struct MixState {
     streams: HashMap<String, Vec<Stream>>,
     /// E06 (v1): bản quay → thời điểm click (giây trong media), cho tiếng click.
     clicks: HashMap<String, Arc<Vec<f64>>>,
-    /// E11 (v1): media → các luồng tiếng đã khử ồn (tạo nền khi có clip bật khử ồn).
+    /// E11: `denoise_key` (media + mức) → các luồng tiếng đã khử ồn (tạo nền khi có clip bật khử ồn).
     denoised: HashMap<String, Vec<Stream>>,
     /// E04 (v2): `stretch::key(clip)` → các luồng đã co giãn (giữ cao độ) cho đoạn media của clip.
     stretched: HashMap<String, Vec<Stream>>,
@@ -203,7 +207,8 @@ impl AudioEngine {
         {
             let mut st = self.state.lock().unwrap();
             st.streams.retain(|id, _| project.media.iter().any(|m| &m.id == id));
-            st.denoised.retain(|id, _| project.media.iter().any(|m| &m.id == id));
+            let keys: std::collections::HashSet<String> = wants_denoise(&project).into_iter().map(|(k, _, _)| k).collect();
+            st.denoised.retain(|k, _| keys.contains(k));
             let keys: std::collections::HashSet<String> = project.clips.iter().filter_map(crate::stretch::key).collect();
             st.stretched.retain(|k, _| keys.contains(k));
             st.project = Some(project.clone());
@@ -245,24 +250,32 @@ impl AudioEngine {
     }
 }
 
-fn wants_denoise(project: &Project) -> Vec<String> {
-    let mut ids: Vec<String> = project
+/// Khóa bản khử ồn của clip: media + mức (RNNoise / DPDFNet); None khi clip không bật khử ồn.
+pub(crate) fn denoise_key(media: &str, clip: &mochi_project::Clip) -> Option<String> {
+    clip.audio_fx.denoise.then(|| if clip.audio_fx.denoise_strong { format!("{media}#strong") } else { media.to_string() })
+}
+
+/// (khóa, media, mạnh?) của mọi bản khử ồn mà project cần.
+fn wants_denoise(project: &Project) -> Vec<(String, String, bool)> {
+    let mut v: Vec<(String, String, bool)> = project
         .clips
         .iter()
-        .filter(|c| c.audio_fx.denoise)
-        .filter_map(|c| c.media_id.clone())
+        .filter_map(|c| {
+            let m = c.media_id.clone()?;
+            Some((denoise_key(&m, c)?, m, c.audio_fx.denoise_strong))
+        })
         .collect();
-    ids.sort();
-    ids.dedup();
-    ids
+    v.sort();
+    v.dedup();
+    v
 }
 
 fn denoise_in_background(state: &Arc<Mutex<MixState>>, loading: &Arc<Mutex<std::collections::HashSet<String>>>, project: &Project) {
-    for id in wants_denoise(project) {
-        let key = format!("denoise:{id}");
+    for (dkey, id, strong) in wants_denoise(project) {
+        let key = format!("denoise:{dkey}");
         let ready = {
             let st = state.lock().unwrap();
-            st.denoised.contains_key(&id) || !st.streams.contains_key(&id)
+            st.denoised.contains_key(&dkey) || !st.streams.contains_key(&id)
         };
         if ready || !loading.lock().unwrap().insert(key.clone()) {
             continue;
@@ -273,10 +286,10 @@ fn denoise_in_background(state: &Arc<Mutex<MixState>>, loading: &Arc<Mutex<std::
             .name("mochi-denoise".into())
             .spawn(move || {
                 let src: Vec<Stream> = state.lock().unwrap().streams.get(&id).cloned().unwrap_or_default();
-                let out: Vec<Stream> = src.iter().map(Stream::denoised).collect();
+                let out: Vec<Stream> = src.iter().map(|s| s.denoised(strong)).collect();
                 let project = {
                     let mut st = state.lock().unwrap();
-                    st.denoised.insert(id.clone(), out);
+                    st.denoised.insert(dkey.clone(), out);
                     st.project.clone()
                 };
                 loading.lock().unwrap().remove(&key);
@@ -291,7 +304,10 @@ fn denoise_in_background(state: &Arc<Mutex<MixState>>, loading: &Arc<Mutex<std::
 /// Luồng nền (gốc / đã khử ồn) mà bản co giãn của clip dựa vào; None khi chưa giải mã / chưa khử ồn xong.
 fn base_streams<'a>(st: &'a MixState, clip: &mochi_project::Clip) -> Option<&'a Vec<Stream>> {
     let id = clip.media_id.as_ref()?;
-    if clip.audio_fx.denoise { st.denoised.get(id) } else { st.streams.get(id) }
+    match denoise_key(id, clip) {
+        Some(k) => st.denoised.get(&k),
+        None => st.streams.get(id),
+    }
 }
 
 fn make_stretched(base: &[Stream], clip: &mochi_project::Clip) -> Vec<Stream> {
@@ -340,7 +356,7 @@ fn decode_streams(kind: MediaKind, path: &std::path::Path) -> Vec<Stream> {
         AudioData::from_file(p)
             .map_err(|e| tracing::debug!("không có tiếng ở {}: {e}", p.display()))
             .ok()
-            .map(|d| Stream::new(d, 0.0, 0.0, f64::INFINITY, 1.0))
+            .map(|d| Stream::new(d, 0.0, 0.0, f64::INFINITY, 1.0, Some(p.to_path_buf())))
     };
     match kind {
         MediaKind::Audio | MediaKind::Video => whole(path).into_iter().collect(),
@@ -386,7 +402,7 @@ fn recording_streams(dir: &std::path::Path) -> Vec<Stream> {
                 if rate != 1.0 {
                     tracing::info!("S05: bù trôi tiếng {} ×{rate:.5}", p.display());
                 }
-                out.push(Stream::new(d, media_cursor + shift, media_cursor, media_cursor + seg_len, rate));
+                out.push(Stream::new(d, media_cursor + shift, media_cursor, media_cursor + seg_len, rate, Some(p.clone())));
             }
         }
         media_cursor += seg_len;
@@ -441,10 +457,10 @@ impl OfflineMixer {
             streams.insert(id, s);
         }
         let mut denoised = HashMap::new();
-        for id in wants_denoise(&project) {
+        for (key, id, strong) in wants_denoise(&project) {
             if let Some(s) = streams.get(&id) {
                 let v: &Vec<Stream> = s;
-                denoised.insert(id, v.iter().map(Stream::denoised).collect());
+                denoised.insert(key, v.iter().map(|s| s.denoised(strong)).collect());
             }
         }
         let mut st = MixState { project: Some(project.clone()), streams, clicks, denoised, stretched: HashMap::new() };
@@ -615,11 +631,7 @@ fn mix(st: &MixState, start: i64, tick_per_frame: f64, frames: usize, channels: 
         };
         // E11 (v1): khử ồn (khi bản khử ồn đã xong), chuẩn hóa −16 LUFS, nén, ducking.
         let afx = &clip.audio_fx;
-        let streams: &Vec<Stream> = if afx.denoise {
-            clip.media_id.as_ref().and_then(|id| st.denoised.get(id)).unwrap_or(original)
-        } else {
-            original
-        };
+        let streams: &Vec<Stream> = base_streams(st, clip).unwrap_or(original);
         // E04 (v2): đọc mẫu từ bản co giãn (giữ cao độ) khi đã có; độ to vẫn tính trên `streams`.
         let play: &Vec<Stream> = crate::stretch::key(clip).and_then(|k| st.stretched.get(&k)).unwrap_or(streams);
         let norm_db = if afx.normalize {

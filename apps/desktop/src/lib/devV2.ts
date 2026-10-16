@@ -43,6 +43,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2a") await roundA(c);
   if (mode === "v2b") await roundB(c);
   if (mode === "v2c") await roundC(c);
+  if (mode === "v2d") await roundD(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -330,4 +331,103 @@ async function roundA({ navigate, outDir, snap, log, sleep }: Ctx) {
     lastRecording: before.lastRecording,
     recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)),
   });
+}
+
+/**
+ * Lượt D: làm sạch giọng (mạnh), nền gradient động, hộp thoại "Thương hiệu cho video" (logo, nhạc nền
+ * thư viện, intro mẫu + Ctrl+Z), nút "Lặp cho vừa video". Logo chọn qua MOCHI_TEST_DIALOG_PICK.
+ */
+async function roundD({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  const before = await commands.settingsGet();
+  try {
+    const open = await commands.projectOpen(`${root}/phase7/ui/Bg.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(6000);
+    const view = async () => (await commands.projectView())!;
+    const recClip = async () => (await view()).project.clips.find((x) => x.content.type === "recording")!;
+    const rec = await recClip();
+    select(rec.id);
+    await sleep(800);
+
+    // ---- A7: khử ồn → mức "làm sạch giọng (mạnh)" ----
+    const afx = openSection(/âm thanh nâng cao|advanced audio/i);
+    checkbox(/khử ồn|noise reduction/i)?.click();
+    await sleep(800);
+    log.push(`A7 chọn mức mạnh: ${choose(/mức khử ồn|noise reduction level/i, "strong")}`);
+    await sleep(800);
+    log.push(`A7 audioFx = ${JSON.stringify((await recClip()).audioFx)}`);
+    afx?.scrollIntoView();
+    await snap("main", "v2d-1-denoise");
+
+    // ---- E21: nền gradient động ----
+    const bg = openSection(/nền & khung|background & frame/i);
+    log.push(`E21 kiểu nền → gradient động: ${choose(/kiểu nền|background type/i, "animated")}`);
+    await sleep(800);
+    log.push(`E21 chọn mẫu "Sherbet": ${choose(/^(mẫu|preset)$/i, "2")}`);
+    await sleep(800);
+    const b1 = (await recClip()).content;
+    log.push(`E21 nền = ${b1.type === "recording" ? JSON.stringify({ kind: b1.fx!.background.kind, preset: b1.fx!.background.animatedPreset, brand: b1.fx!.background.animatedBrand }) : "?"}`);
+    bg?.scrollIntoView();
+    await commands.playerSeek(Math.round(0.5 * T));
+    await sleep(1500);
+    await snap("main", "v2d-2-animated-bg");
+
+    // ---- E21: hộp thoại thương hiệu: logo, nhạc nền, intro ----
+    byText<HTMLButtonElement>(".editor-toolbar button", /thương hiệu|branding/i)?.click();
+    await sleep(1200);
+    const musicRows = [...document.querySelectorAll(".music-list li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    log.push(`E21 thư viện nhạc (${musicRows.length}): ${musicRows.join(" | ")}`);
+    byText<HTMLButtonElement>(".brandkit button", /^(chọn ảnh…|choose image…)$/i)?.click();
+    await sleep(2500);
+    const v1 = await view();
+    log.push(`E21 logo: ${JSON.stringify(v1.project.watermark)}; media logo: ${v1.project.media.find((m) => m.id === v1.project.watermark?.mediaId)?.name}`);
+    log.push(`E21 đổi góc → dưới trái: ${choose(/^(góc|corner)$/i, "bottomLeft", document.querySelector(".brandkit") ?? document)}`);
+    await sleep(800);
+    log.push(`E21 góc sau khi đổi: ${(await view()).project.watermark?.corner}`);
+    const tracks0 = (await view()).project.tracks.length;
+    document.querySelector<HTMLButtonElement>(".music-list li button")?.click();
+    await sleep(3000);
+    const v2 = await view();
+    const mt = v2.project.tracks.find((t) => t.kind === "audio" && /nhạc nền|music/i.test(t.name));
+    const mclips = v2.project.clips.filter((c) => c.trackId === mt?.id);
+    log.push(
+      `E21 thêm nhạc: track ${tracks0} → ${v2.project.tracks.length}; "${mt?.name}" duck=${mt?.duck} ${mt?.volumeDb} dB; clip ${mclips.map((c) => `${(c.start / T).toFixed(2)}–${((c.start + (c.sourceOut - c.sourceIn) / c.speed) / T).toFixed(2)} mờ ${(c.fadeOut / T).toFixed(1)}`).join(", ")}; video ${(v2.duration / T).toFixed(2)} s`,
+    );
+    await snap("main", "v2d-3-brandkit");
+    const d0 = (await view()).duration;
+    const titleInput = [...document.querySelectorAll<HTMLLabelElement>(".brandkit label.field")].find((l) => /tiêu đề|^title/i.test(l.querySelector("span")?.textContent ?? ""))?.querySelector("input");
+    if (titleInput) setInput(titleInput, "Mochi Studio — hướng dẫn");
+    await sleep(300);
+    byText<HTMLButtonElement>(".brandkit button", /chèn intro|insert intro/i)?.click();
+    await sleep(1500);
+    const v3 = await view();
+    log.push(`E21 chèn intro: ${(d0 / T).toFixed(2)} → ${(v3.duration / T).toFixed(2)} s; chữ mới: ${v3.project.clips.filter((c) => c.content.type === "text" && c.start < 4 * T).map((c) => (c.content.type === "text" ? c.content.text : "")).join(" / ")}`);
+    byText<HTMLButtonElement>(".dialog-actions button", /^(đóng|close)$/i)?.click();
+    await sleep(800);
+    await commands.playerSeek(Math.round(2.0 * T));
+    await sleep(1500);
+    await snap("main", "v2d-4-intro");
+    key("z", true);
+    await sleep(1200);
+    log.push(`E21 Ctrl+Z một lần → ${((await view()).duration / T).toFixed(2)} s, ${(await view()).project.clips.length} clip`);
+
+    // ---- "Lặp cho vừa video" trên clip nhạc ----
+    const music = (await view()).project.clips.find((c) => c.trackId === mt?.id);
+    if (music) select(music.id);
+    await sleep(800);
+    const loopBtn = byText<HTMLButtonElement>(".inspector button", /lặp cho vừa video|loop to fit video/i);
+    log.push(`nút "Lặp cho vừa video": ${loopBtn ? "có" : "KHÔNG THẤY"}`);
+    loopBtn?.click();
+    await sleep(1000);
+    await snap("main", "v2d-5-loop");
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2d error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)), brand: before.brand });
 }

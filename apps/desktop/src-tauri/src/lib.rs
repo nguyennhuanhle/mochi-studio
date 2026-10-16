@@ -2,6 +2,7 @@
 //! Chỉ đăng ký command/event và quản lý cửa sổ; logic nằm ở các crate `mochi-*`.
 
 mod analysis_app;
+mod brand_app;
 mod captions_app;
 mod capture_exclude;
 mod clipboard;
@@ -91,6 +92,10 @@ fn specta_builder() -> tauri_specta::Builder {
             editor_app::player_step,
             editor_app::player_save_frame,
             editor_app::player_copy_frame,
+            brand_app::music_library,
+            brand_app::pick_brand_file,
+            brand_app::editor_add_music,
+            brand_app::editor_set_logo,
             editor_app::project_pack,
             export_app::open_releases_page,
             export_app::export_project_file,
@@ -202,6 +207,10 @@ pub async fn run() {
             editor_app::setup(app.handle());
             export_app::setup();
             jobs_app::setup(app.handle());
+            // A7 (v2): cache bản làm sạch giọng mạnh; đang quay → chờ (S10).
+            if let Ok(dir) = app.path().app_cache_dir() {
+                mochi_preview::audiofx::configure_voice(dir.join("voice"), captions_app::recording_flag());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

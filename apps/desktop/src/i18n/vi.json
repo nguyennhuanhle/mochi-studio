@@ -362,7 +362,10 @@
     "applyAllHint": "Chép thiết lập nền & khung, con trỏ và webcam của clip này sang mọi bản quay khác trong project (zoom của từng bản quay giữ nguyên).",
     "font": "Font",
     "ignoreStray": "Bỏ qua click lẻ",
-    "ignoreStrayHint": "bấm \"Sinh lại\" để áp dụng"
+    "ignoreStrayHint": "bấm \"Sinh lại\" để áp dụng",
+    "bgAnimated": "Gradient động",
+    "animatedPreset": "Mẫu",
+    "animatedBrand": "Dùng hai màu của tôi (màu 1 → màu 2)"
   },
   "export": {
     "title": "Xuất video",
@@ -586,7 +589,11 @@
     "removeColor": "Bỏ màu này",
     "font": "Font cho chữ mới",
     "hint": "Áp cho chữ thêm mới và các ô màu; chữ đã có giữ nguyên.",
-    "save": "Lưu theme"
+    "save": "Lưu theme",
+    "logo": "Logo",
+    "noLogo": "chưa có",
+    "pickLogo": "Chọn ảnh logo…",
+    "removeLogo": "Bỏ logo"
   },
   "pack": {
     "button": "Đóng gói",
@@ -685,7 +692,10 @@
     "denoise": "Khử ồn (AI chạy trên máy)",
     "normalize": "Chuẩn hóa độ to (−16 LUFS)",
     "compress": "Nén (giọng đều hơn)",
-    "hint": "Xử lý trên máy, không gửi tiếng đi đâu. Khử ồn chạy nền vài giây với file dài; preview dùng bản khử ồn khi xong."
+    "hint": "Xử lý trên máy, không gửi tiếng đi đâu. Khử ồn chạy nền vài giây với file dài; preview dùng bản khử ồn khi xong.",
+    "level": "Mức khử ồn",
+    "levelStd": "Chuẩn (nhanh)",
+    "levelStrong": "Làm sạch giọng (mạnh) — khử cả quạt, gõ phím; chậm hơn"
   },
   "track": {
     "magnetic": "Track nam châm: clip tự dồn lại, không để khoảng trống",
@@ -863,5 +873,45 @@
     "width": "Độ dày",
     "hold": "Hiện thêm sau khi vẽ",
     "untilCleared": "tới khi xóa hết"
+  },
+  "brandkit": {
+    "title": "Thương hiệu cho video",
+    "button": "Thương hiệu",
+    "logo": "Logo / watermark (cả video)",
+    "useBrandLogo": "Dùng logo thương hiệu",
+    "pickLogo": "Chọn ảnh…",
+    "removeLogo": "Bỏ logo",
+    "current": "Đang dùng: {{name}}",
+    "noLogo": "Chưa có logo. Logo hiện ở góc khung suốt video (trên mọi track, dưới phụ đề).",
+    "corner": "Góc",
+    "corner_topLeft": "Trên trái",
+    "corner_topRight": "Trên phải",
+    "corner_bottomLeft": "Dưới trái",
+    "corner_bottomRight": "Dưới phải",
+    "size": "Cỡ (bề ngang khung)",
+    "opacity": "Độ rõ",
+    "margin": "Cách mép",
+    "intro": "Intro / outro mẫu",
+    "layout": "Bố cục",
+    "layout_center": "Tiêu đề giữa + gạch nhấn",
+    "layout_band": "Dải màu phía dưới",
+    "layout_minimal": "Tối giản (gõ chữ)",
+    "titleText": "Tiêu đề",
+    "subtitleText": "Dòng phụ (không bắt buộc)",
+    "seconds": "Độ dài",
+    "addIntro": "Chèn intro ở đầu",
+    "addOutro": "Thêm outro ở cuối",
+    "introHint": "Lấy màu và font từ theme thương hiệu (🎨). Intro đẩy cả video ra sau; mọi phần là chữ / hình thường, sửa được. Một lần Ctrl+Z bỏ cả mẫu.",
+    "music": "Nhạc nền",
+    "addMusic": "Thêm",
+    "pickMusic": "Chọn file nhạc của tôi…",
+    "musicTrack": "Nhạc nền",
+    "musicHint": "Nhạc thư viện do Mochi Studio tự tạo, CC0 — dùng tự do. Nhạc vào track riêng, tự nhỏ đi khi có giọng nói, lặp cho vừa video. Video dài thêm → chọn clip nhạc, bấm \"Lặp cho vừa video\".",
+    "animatedHint": "Nền gradient động: chọn clip bản quay → Nền & khung → Kiểu nền → Gradient động.",
+    "loop": "Lặp cho vừa video",
+    "loopHint": "Nối bản sao của clip này tới hết phần hình; bản cuối cắt ngắn và mờ dần 2 s",
+    "paletteMusic": "Thêm nhạc nền",
+    "paletteLogo": "Logo / watermark",
+    "paletteIntro": "Chèn intro / outro"
   }
 }

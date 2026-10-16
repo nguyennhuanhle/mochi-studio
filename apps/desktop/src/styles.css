@@ -372,3 +372,7 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 .draw-toolbar .swatch { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid #fff6; }
 .draw-toolbar .sep { width: 1px; height: 22px; background: #fff3; }
 .stroke-list li { border-bottom: 1px solid var(--border); padding: 4px 0; }
+
+/* E21 (v2): thương hiệu cho video */
+.brandkit section { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.music-list li { gap: 8px; padding: 3px 0; }

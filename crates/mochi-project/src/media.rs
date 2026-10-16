@@ -173,6 +173,14 @@ fn probe_av(path: &Path) -> Result<(Ticks, Option<VideoInfo>, Option<AudioInfo>)
             let ctx = ffmpeg::codec::context::Context::from_parameters(stream.parameters())
                 .map_err(unsupported)?;
             let dec = ctx.decoder().audio().map_err(unsupported)?;
+            // File chỉ có tiếng (Opus…): FFmpeg tính cả phần đệm đầu của codec (pre-skip) vào độ dài,
+            // nhưng khi giải mã thì bỏ phần đó → trừ ra, kẻo clip dài hơn tiếng thật (hụt tiếng ở chỗ
+            // nối khi lặp nhạc nền, E21 v2).
+            // SAFETY: đọc một trường số của AVCodecParameters còn sống cùng `stream`.
+            let padding = unsafe { (*stream.parameters().as_ptr()).initial_padding };
+            if video.is_none() && padding > 0 && dec.rate() > 0 {
+                duration = Ticks(duration.0 - Ticks::from_secs(padding as f64 / dec.rate() as f64).0).max(Ticks::ZERO);
+            }
             Some(AudioInfo {
                 channels: u32::from(dec.channels()),
                 sample_rate: dec.rate(),

@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 mochi-project = { path = "../mochi-project" }
 mochi-render = { path = "../mochi-render" }
+mochi-analysis = { path = "../mochi-analysis" }
 cap-audio = { path = "../../vendor/cap/crates/audio" }
 cap-rnnoise = { path = "../../vendor/cap/crates/rnnoise" }
 cap-project = { path = "../../vendor/cap/crates/project" }

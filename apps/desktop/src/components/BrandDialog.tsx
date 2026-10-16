@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { commands } from "../bindings";
 import { saveBrand, useBrand } from "../lib/brand";
 import Dialog from "./Dialog";
 
@@ -9,6 +10,7 @@ export default function BrandDialog(props: { onClose: () => void }) {
   const brand = useBrand();
   const [colors, setColors] = useState<string[]>(brand.colors);
   const [font, setFont] = useState(brand.font);
+  const [logo, setLogo] = useState<string | null>(brand.logo ?? null);
   return (
     <Dialog
       title={t("brand.title")}
@@ -19,7 +21,7 @@ export default function BrandDialog(props: { onClose: () => void }) {
           <button
             className="primary"
             onClick={async () => {
-              await saveBrand({ colors, font });
+              await saveBrand({ colors, font, logo });
               props.onClose();
             }}
           >
@@ -50,6 +52,17 @@ export default function BrandDialog(props: { onClose: () => void }) {
           <span>{t("brand.font")}</span>
           <input value={font} maxLength={80} placeholder="Segoe UI" onChange={(e) => setFont(e.target.value)} />
         </label>
+        {/* E21 (v2): logo thương hiệu — gợi ý sẵn ở "Thương hiệu cho video". */}
+        <div className="row wrap">
+          <span>{t("brand.logo")}:</span>
+          <span className="muted small ellipsis">{logo ? logo.split(/[\\/]/).pop() : t("brand.noLogo")}</span>
+          <button onClick={async () => setLogo((await commands.pickBrandFile(false)) ?? logo)}>{t("brand.pickLogo")}</button>
+          {logo && (
+            <button className="tb" title={t("brand.removeLogo")} onClick={() => setLogo(null)}>
+              ✕
+            </button>
+          )}
+        </div>
         <p className="muted small">{t("brand.hint")}</p>
       </div>
     </Dialog>

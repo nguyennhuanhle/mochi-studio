@@ -76,6 +76,9 @@ fn build_project(dir: &Path) -> anyhow::Result<()> {
         start: Ticks::from_secs(0.5),
         duration: Ticks::from_secs(6.0),
         track_id: None,
+        transition_in: None,
+        transition_out: None,
+        transform: None,
     })
     .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     s.save(true).map_err(|e| anyhow::anyhow!(e.to_string()))?;

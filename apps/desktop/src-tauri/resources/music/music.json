@@ -1,0 +1,37 @@
+{
+  "source": "scripts/make_music.py (tổng hợp, CC0 1.0)",
+  "tracks": [
+    {
+      "id": "calm",
+      "file": "calm.ogg",
+      "nameVi": "Êm dịu",
+      "nameEn": "Calm",
+      "seconds": 30.0,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "bright",
+      "file": "bright.ogg",
+      "nameVi": "Tươi sáng",
+      "nameEn": "Bright",
+      "seconds": 19.2,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "focus",
+      "file": "focus.ogg",
+      "nameVi": "Tập trung (lo-fi)",
+      "nameEn": "Focus (lo-fi)",
+      "seconds": 24.0,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "corporate",
+      "file": "corporate.ogg",
+      "nameVi": "Chuyên nghiệp",
+      "nameEn": "Corporate",
+      "seconds": 17.143,
+      "license": "CC0-1.0"
+    }
+  ]
+}

@@ -17,7 +17,10 @@ pub fn key(clip: &Clip) -> Option<String> {
     let media = clip.media_id.as_ref()?;
     Some(format!(
         "{media}|{}|{:.5}|{}|{}",
-        clip.audio_fx.denoise, clip.speed, clip.source_in.0, clip.source_out.0
+        crate::audio::denoise_key(media, clip).unwrap_or_default(),
+        clip.speed,
+        clip.source_in.0,
+        clip.source_out.0
     ))
 }
 

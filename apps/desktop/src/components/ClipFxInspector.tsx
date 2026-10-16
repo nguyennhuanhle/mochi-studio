@@ -209,11 +209,22 @@ function LookSection(props: { clip: Clip; apply: (op: EditOp) => Promise<boolean
 /** E11 (v1): khử ồn / chuẩn hóa độ to / nén — xử lý trên máy, dùng chung cho preview và video xuất. */
 function AudioFxSection(props: { clip: Clip; apply: (op: EditOp) => Promise<boolean> }) {
   const { t } = useTranslation();
-  const fx: AudioFx = props.clip.audioFx ?? { denoise: false, normalize: false, compress: false };
+  const fx: AudioFx = props.clip.audioFx ?? { denoise: false, denoiseStrong: false, normalize: false, compress: false };
   const set = (patch: Partial<AudioFx>) => props.apply({ op: "setAudioFx", clipId: props.clip.id, fx: { ...fx, ...patch } });
   return (
     <Section title={t("afx.title")} defaultOpen={fx.denoise || fx.normalize || fx.compress}>
       <Check label={t("afx.denoise")} checked={fx.denoise} onChange={(denoise) => set({ denoise })} />
+      {fx.denoise && (
+        <Select<"std" | "strong">
+          label={t("afx.level")}
+          value={fx.denoiseStrong ? "strong" : "std"}
+          options={[
+            { value: "std", label: t("afx.levelStd") },
+            { value: "strong", label: t("afx.levelStrong") },
+          ]}
+          onChange={(v) => set({ denoiseStrong: v === "strong" })}
+        />
+      )}
       <Check label={t("afx.normalize")} checked={fx.normalize} onChange={(normalize) => set({ normalize })} />
       <Check label={t("afx.compress")} checked={fx.compress} onChange={(compress) => set({ compress })} />
       <p className="muted small">{t("afx.hint")}</p>

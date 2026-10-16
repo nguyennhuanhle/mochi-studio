@@ -61,7 +61,12 @@
       "../../../target/native-deps/FFMPEG-LICENSE.txt": "licenses/FFMPEG-LICENSE.txt",
       "../../../legal/CAP-LICENSE.txt": "licenses/CAP-LICENSE.txt",
       "../../../legal/CAP-LICENSE-MIT.txt": "licenses/CAP-LICENSE-MIT.txt",
-      "../../../target/native-deps/ort/ONNXRUNTIME-LICENSE.txt": "licenses/ONNXRUNTIME-LICENSE.txt"
+      "../../../target/native-deps/ort/ONNXRUNTIME-LICENSE.txt": "licenses/ONNXRUNTIME-LICENSE.txt",
+      "resources/music/music.json": "music/music.json",
+      "resources/music/calm.ogg": "music/calm.ogg",
+      "resources/music/bright.ogg": "music/bright.ogg",
+      "resources/music/focus.ogg": "music/focus.ogg",
+      "resources/music/corporate.ogg": "music/corporate.ogg"
     },
     "windows": {
       "nsis": {

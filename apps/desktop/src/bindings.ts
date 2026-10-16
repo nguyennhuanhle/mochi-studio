@@ -482,6 +482,40 @@ async playerCopyFrame() : Promise<Result<null, string>> {
 }
 },
 /**
+ * Thư viện nhạc nền đi kèm (rỗng nếu thiếu file — UI vẫn cho chọn file riêng).
+ */
+async musicLibrary() : Promise<MusicTrack[]> {
+    return await TAURI_INVOKE("music_library");
+},
+/**
+ * Chọn một file ảnh (logo) hoặc tiếng (nhạc của người dùng). None = hủy.
+ */
+async pickBrandFile(audio: boolean) : Promise<string | null> {
+    return await TAURI_INVOKE("pick_brand_file", { audio });
+},
+/**
+ * Thêm nhạc nền vào project đang mở (track tiếng mới, ducking, lặp cho vừa video). Một bước hoàn tác.
+ */
+async editorAddMusic(path: string, trackName: string) : Promise<Result<ProjectView, EditorError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("editor_add_music", { path, trackName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Đặt logo (watermark) từ file ảnh cho project đang mở. Một bước hoàn tác.
+ */
+async editorSetLogo(path: string) : Promise<Result<ProjectView, EditorError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("editor_set_logo", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * X07: đóng gói project đang mở + mọi media thành .zip. None = người dùng hủy hộp thoại.
  */
 async projectPack() : Promise<Result<PackResult | null, string>> {
@@ -918,6 +952,10 @@ export type AudioFx = {
  */
 denoise: boolean; 
 /**
+ * E11 / A7 (v2): khi bật khử ồn — mức "làm sạch giọng (mạnh)" bằng model học sâu DPDFNet thay RNNoise.
+ */
+denoiseStrong: boolean; 
+/**
  * Chuẩn hóa độ to về −16 LUFS.
  */
 normalize: boolean; 
@@ -957,12 +995,24 @@ shadow: number;
 /**
  * 0–1, nhòe chuyển động khi zoom/pan.
  */
-motionBlur: number }
+motionBlur: number; 
+/**
+ * E21 (v2): mẫu gradient động (0–11, danh mục của Cap).
+ */
+animatedPreset: number; 
+/**
+ * E21 (v2): gradient động dùng hai màu `color` → `color2` (màu thương hiệu) thay màu của mẫu.
+ */
+animatedBrand: boolean }
 export type BackgroundKind = 
 /**
  * Không có khung: bản quay phủ kín.
  */
-"none" | "color" | "gradient" | "image"
+"none" | "color" | "gradient" | "image" | 
+/**
+ * E21 (v2): gradient động (bộ tạo nền động của Cap).
+ */
+"animated"
 export type BackupInfo = { path: string; 
 /**
  * RFC 3339
@@ -980,7 +1030,11 @@ colors: string[];
 /**
  * Họ font cho chữ mới (rỗng = font mặc định).
  */
-font: string }
+font: string; 
+/**
+ * E21 (v2): logo của thương hiệu (file ảnh) — gợi ý sẵn khi thêm watermark.
+ */
+logo: string | null }
 export type CacheInfo = { usage: CacheUsage; limitGb: number }
 /**
  * Cache vượt giới hạn → đã xóa proxy cũ nhất (báo nhẹ cho người dùng).
@@ -1385,7 +1439,7 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
 /**
  * E10: thêm chữ hoặc vùng làm mờ trên track overlay (tạo track nếu chưa có).
  */
-{ op: "addOverlay"; content: ClipContent; start: Ticks; duration: Ticks; trackId: string | null } | 
+{ op: "addOverlay"; content: ClipContent; start: Ticks; duration: Ticks; trackId: string | null; transitionIn?: Transition | null; transitionOut?: Transition | null; transform?: Transform | null } | 
 /**
  * E10: sửa nội dung chữ / vùng làm mờ.
  */
@@ -1403,7 +1457,20 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
 /**
  * R16 (v2): chèn khoảng trống tại `at` trên mọi track không khóa (đẩy các clip phía sau).
  */
-{ op: "insertGap"; at: Ticks; duration: Ticks }
+{ op: "insertGap"; at: Ticks; duration: Ticks } | 
+/**
+ * E21 (v2): đặt / bỏ logo (watermark) cho cả video.
+ */
+{ op: "setWatermark"; watermark: Watermark | null } | 
+/**
+ * E21 (v2): lặp clip tiếng cho vừa video — nối các bản sao liền nhau tới hết phần hình (track hình /
+ * overlay), bản cuối cắt ngắn và mờ dần 2 s. Chạy lại thì dựng lại chuỗi bản sao.
+ */
+{ op: "loopToFill"; clipId: string } | 
+/**
+ * E21 (v2): nhiều thao tác thành một bước hoàn tác (mẫu intro / outro). Lỗi ở bất kỳ bước nào → không đổi gì.
+ */
+{ op: "batch"; ops: EditOp[] }
 export type EditorError = { code: "project"; error: ProjectError } | { code: "timeline"; error: TimelineError } | 
 /**
  * K-E4: media đang dùng trên timeline → cần xác nhận.
@@ -1691,6 +1758,14 @@ feature: string;
 license: string; files: ModelFile }
 export type ModelStatus = { info: ModelInfo; bytes: number; installed: boolean }
 /**
+ * Một bản nhạc trong thư viện đi kèm (`resources/music/music.json`, tạo bởi `scripts/make_music.py`).
+ */
+export type MusicTrack = { id: string; nameVi: string; nameEn: string; seconds: number; license: string; 
+/**
+ * Đường dẫn tuyệt đối tới file (điền lúc đọc danh mục).
+ */
+path?: string }
+/**
  * Điểm chuẩn hóa 0–1 theo khung.
  */
 export type NormPoint = { x: number; y: number }
@@ -1723,7 +1798,11 @@ markers?: Marker[];
 /**
  * E13 (v1): phụ đề (thời gian trên timeline).
  */
-captions?: Caption[]; captionStyle?: CaptionStyle }
+captions?: Caption[]; captionStyle?: CaptionStyle; 
+/**
+ * E21 (v2): logo / watermark phủ cả video (ảnh là một media của project).
+ */
+watermark?: Watermark | null }
 /**
  * Lỗi khi làm việc với gói project. `code` ổn định để UI dịch.
  */
@@ -2160,6 +2239,26 @@ export type TransitionKind = "fade" | "fadeBlack" | "slideLeft" | "slideRight" |
 "typewriter"
 export type VideoCodec = "h264" | "hevc" | "av1"
 export type VideoInfo = { width: number; height: number; fps: number }
+/**
+ * E21 (v2): logo / watermark cho cả video.
+ */
+export type Watermark = { 
+/**
+ * Media ảnh trong project.
+ */
+mediaId: string; corner: Corner; 
+/**
+ * Bề ngang logo / bề ngang khung: 0,03–0,5.
+ */
+size: number; 
+/**
+ * 0,05–1.
+ */
+opacity: number; 
+/**
+ * Khoảng cách tới mép / cạnh ngắn của khung: 0–0,2.
+ */
+margin: number }
 export type WindowInfo = { id: string; app: string; title: string; 
 /**
  * PNG base64 (data URL) của icon ứng dụng.

@@ -52,7 +52,7 @@ pub async fn run() -> anyhow::Result<()> {
     crate::fake_recording::make(&pkg, &arrow)?;
     let mut s = EditorSession::open(&pkg).map_err(e)?;
     let text = mochi_project::ClipContent::Text { text: "x".into(), font: String::new(), size_px: 40.0, color: "#FFFFFF".into(), background: None };
-    s.apply(&EditOp::AddOverlay { content: text, start: Ticks::from_secs(5.0), duration: Ticks::from_secs(1.0), track_id: None }).map_err(e)?;
+    s.apply(&EditOp::AddOverlay { content: text, start: Ticks::from_secs(5.0), duration: Ticks::from_secs(1.0), track_id: None, transition_in: None, transition_out: None, transform: None }).map_err(e)?;
     s.apply(&EditOp::AddMarker { at: Ticks::from_secs(6.0), label: "sau".into() }).map_err(e)?;
     println!("  trước: {}; marker {:.2}", layout(&s), s.project().markers[0].at.secs());
     // Bản quay thứ hai trong cùng gói (giả lập một lần quay bổ sung đã xong).

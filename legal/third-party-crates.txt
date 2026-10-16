@@ -342,6 +342,7 @@ ppv-lite86@0.2.21: Apache-2.0 OR MIT
 precomputed-hash@0.1.1: MIT
 presser@0.3.1: Apache-2.0 OR MIT
 prettyplease@0.2.37: Apache-2.0 OR MIT
+primal-check@0.3.4: Apache-2.0 OR MIT
 proc-macro-hack@0.5.20+deprecated: Apache-2.0 OR MIT
 proc-macro2@1.0.101: Apache-2.0 OR MIT
 profiling@1.0.17: Apache-2.0 OR MIT
@@ -368,6 +369,7 @@ rayon@1.11.0: Apache-2.0 OR MIT
 rayon-core@1.13.0: Apache-2.0 OR MIT
 reactive_graph@0.1.8: MIT
 read-fonts@0.29.3: Apache-2.0 OR MIT
+realfft@3.5.0: MIT
 regex@1.11.2: Apache-2.0 OR MIT
 regex-automata@0.4.10: Apache-2.0 OR MIT
 regex-syntax@0.8.6: Apache-2.0 OR MIT
@@ -384,6 +386,7 @@ roxmltree@0.20.0: Apache-2.0 OR MIT
 rustc-hash@1.1.0: Apache-2.0 OR MIT
 rustc-hash@2.1.1: Apache-2.0 OR MIT
 rustc_version@0.4.1: Apache-2.0 OR MIT
+rustfft@6.4.1: Apache-2.0 OR MIT
 rustversion@1.0.22: Apache-2.0 OR MIT
 rustybuzz@0.14.1: MIT
 rustybuzz@0.20.1: MIT
@@ -437,6 +440,7 @@ spin@0.9.8: MIT
 spirv@0.3.0+sdk-1.3.268.0: Apache-2.0
 stable_deref_trait@1.2.0: Apache-2.0 OR MIT
 static_assertions@1.1.0: Apache-2.0 OR MIT
+strength_reduce@0.2.4: Apache-2.0 OR MIT
 strict-num@0.1.1: MIT
 string_cache@0.8.9: Apache-2.0 OR MIT
 string_cache_codegen@0.5.4: Apache-2.0 OR MIT
@@ -502,6 +506,7 @@ tracing-attributes@0.1.30: MIT
 tracing-core@0.1.34: MIT
 tracing-log@0.2.0: MIT
 tracing-subscriber@0.3.20: MIT
+transpose@0.2.3: Apache-2.0 OR MIT
 ttf-parser@0.20.0: Apache-2.0 OR MIT
 ttf-parser@0.21.1: Apache-2.0 OR MIT
 ttf-parser@0.25.1: Apache-2.0 OR MIT

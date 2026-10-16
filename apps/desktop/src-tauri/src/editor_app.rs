@@ -79,7 +79,7 @@ fn no_project() -> EditorError {
 }
 
 impl EditorAppState {
-    fn with<T>(&self, f: impl FnOnce(&mut EditorSession) -> Res<T>) -> Res<T> {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut EditorSession) -> Res<T>) -> Res<T> {
         let mut guard = self.session.lock().unwrap();
         f(guard.as_mut().ok_or_else(no_project)?)
     }
@@ -106,7 +106,7 @@ impl EditorAppState {
     }
 
     /// Gửi project mới nhất (kèm đường dẫn thật của media) cho trình phát.
-    fn sync_player(&self) {
+    pub(crate) fn sync_player(&self) {
         let snapshot = {
             let guard = self.session.lock().unwrap();
             guard.as_ref().map(|s| {

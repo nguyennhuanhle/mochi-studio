@@ -119,6 +119,97 @@ pub fn denoise(data: &AudioData) -> AudioData {
     AudioData::from_samples(out, ch as u16)
 }
 
+/// A7 (v2): nơi lưu bản đã làm sạch giọng mạnh + cờ "đang quay" (phân tích nặng đứng chờ, S10).
+/// App đặt lúc khởi động; CLI / test không đặt → không lưu cache, không chờ.
+static VOICE_CACHE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+static HOLD: std::sync::OnceLock<std::sync::Arc<std::sync::atomic::AtomicBool>> = std::sync::OnceLock::new();
+/// Đổi khi model / cách xử lý đổi → cache cũ tự hết hiệu lực.
+const VOICE_VERSION: &str = "dpdfnet2_48khz_hr-1";
+/// Cache không được dùng tới quá 30 ngày thì xóa lúc khởi động.
+const CACHE_DAYS: u64 = 30;
+
+pub fn configure_voice(cache_dir: std::path::PathBuf, hold: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    if let Ok(rd) = std::fs::read_dir(&cache_dir) {
+        let old = std::time::Duration::from_secs(CACHE_DAYS * 86_400);
+        for e in rd.flatten() {
+            let stale = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > old);
+            if stale {
+                std::fs::remove_file(e.path()).ok();
+            }
+        }
+    }
+    VOICE_CACHE.set(cache_dir).ok();
+    HOLD.set(hold).ok();
+}
+
+/// Khóa cache ổn định (FNV-1a 64) từ file nguồn (đường dẫn, cỡ, giờ sửa) + kích thước dữ liệu + phiên bản.
+fn voice_key(data: &AudioData, source: &std::path::Path) -> Option<String> {
+    let meta = std::fs::metadata(source).ok()?;
+    let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    let text = format!("{}|{}|{mtime}|{}|{}|{VOICE_VERSION}", source.display(), meta.len(), data.channels(), data.sample_count());
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+    }
+    Some(format!("{h:016x}"))
+}
+
+/// E11 / A7 (v2): làm sạch giọng (mạnh) bằng DPDFNet, giữ nguyên thời gian. Có cache trên đĩa (PCM 16 bit,
+/// một kênh khi các kênh giống nhau). Model lỗi (thiếu ONNX Runtime…) → dùng RNNoise và ghi log.
+pub fn clean_voice(data: &AudioData, source: Option<&std::path::Path>) -> AudioData {
+    let ch = data.channels().max(1) as usize;
+    let n = data.sample_count();
+    let file = VOICE_CACHE.get().zip(source).and_then(|(dir, src)| Some(dir.join(format!("{}.pcm", voice_key(data, src)?))));
+    if let Some(f) = &file
+        && let Ok(bytes) = std::fs::read(f)
+    {
+        let stored: Vec<f32> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32767.0).collect();
+        let out = if stored.len() == n * ch {
+            Some(stored)
+        } else if stored.len() == n {
+            Some(stored.iter().flat_map(|v| std::iter::repeat_n(*v, ch)).collect())
+        } else {
+            None
+        };
+        if let Some(out) = out {
+            // Chạm giờ sửa để dọn cache theo lần dùng cuối.
+            filetime_touch(f);
+            return AudioData::from_samples(out, ch as u16);
+        }
+    }
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let hold = HOLD.get().map(|h| h.as_ref()).unwrap_or(&never);
+    let started = std::time::Instant::now();
+    match mochi_analysis::voice::clean(data.samples(), ch, &never, hold, |_| {}) {
+        Ok(out) => {
+            tracing::info!("làm sạch giọng (mạnh) {:.1} s tiếng trong {:.1} s", n as f64 / RATE, started.elapsed().as_secs_f64());
+            if let Some(f) = &file {
+                let mono = ch > 1 && out.chunks_exact(ch).all(|c| c.iter().all(|v| *v == c[0]));
+                let bytes: Vec<u8> = out
+                    .iter()
+                    .step_by(if mono { ch } else { 1 })
+                    .flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes())
+                    .collect();
+                let tmp = f.with_extension("tmp");
+                if std::fs::create_dir_all(f.parent().unwrap()).is_ok() && std::fs::write(&tmp, bytes).is_ok() {
+                    std::fs::rename(&tmp, f).ok();
+                }
+            }
+            AudioData::from_samples(out, ch as u16)
+        }
+        Err(e) => {
+            tracing::warn!("làm sạch giọng (mạnh) lỗi, dùng khử ồn chuẩn: {e:#}");
+            denoise(data)
+        }
+    }
+}
+
+fn filetime_touch(f: &std::path::Path) {
+    if let Ok(file) = std::fs::File::options().write(true).open(f) {
+        file.set_modified(std::time::SystemTime::now()).ok();
+    }
+}
+
 /// Nén: ngưỡng −24 LUFS, tỉ lệ 3:1, bù +3 dB. Trả về dB cộng thêm cho độ to `level`.
 pub fn compressor_db(level: f32) -> f32 {
     let over = level + 24.0;

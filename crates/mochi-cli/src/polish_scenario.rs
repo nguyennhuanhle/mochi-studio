@@ -148,12 +148,18 @@ pub async fn run() -> anyhow::Result<()> {
         start: Ticks::ZERO,
         duration: Ticks::from_secs(8.0),
         track_id: None,
+        transition_in: None,
+        transition_out: None,
+        transform: None,
     })?;
     s.apply(&EditOp::AddOverlay {
         content: ClipContent::Blur { x: 0.05, y: 0.05, width: 0.3, height: 0.3, pixelate: true, strength: 0.6 },
         start: Ticks::ZERO,
         duration: Ticks::from_secs(8.0),
         track_id: None,
+        transition_in: None,
+        transition_out: None,
+        transform: None,
     })?;
     shoot.shot(&s, 1.0, "5-chu-va-pixelate").await?;
     let blur_id = s.project().clips.last().unwrap().id.clone();

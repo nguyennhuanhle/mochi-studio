@@ -382,6 +382,10 @@ impl EditorSession {
         let mut next = self.project.clone();
         next.clips.retain(|c| c.media_id.as_deref() != Some(media_id));
         next.media.retain(|m| m.id != media_id);
+        // E21 (v2): ảnh đang làm logo → bỏ logo cùng lúc.
+        if next.watermark.as_ref().is_some_and(|w| w.media_id == media_id) {
+            next.watermark = None;
+        }
         self.commit(next);
         self.mark_major();
         self.refresh_missing();
@@ -404,6 +408,52 @@ impl EditorSession {
             .map(|t| t.id.clone());
         next = mochi_timeline::apply(&next, &EditOp::AddClip { media_id: id.clone(), track_id: track, start: at })?;
         next = polish_new_recording_clip(next, &id, rec_dir)?;
+        self.commit(next);
+        self.mark_major();
+        self.refresh_missing();
+        Ok(self.view())
+    }
+
+    /// Media của file `path` trong `next`: dùng lại bản đã có (cùng hash), không thì thêm mới.
+    fn media_for(&self, next: &mut Project, path: &Path) -> Result<String, EditorError> {
+        let item = media::probe(path)?;
+        if let Some(m) = next.media.iter().find(|m| m.hash == item.hash) {
+            return Ok(m.id.clone());
+        }
+        let id = item.id.clone();
+        next.media.push(self.with_rel_path(item));
+        Ok(id)
+    }
+
+    /// E21 (v2): thêm nhạc nền (thư viện đi kèm hoặc file của người dùng) vào track tiếng mới "Nhạc nền"
+    /// (ducking bật, −6 dB), từ đầu video, lặp cho vừa video. Một bước hoàn tác.
+    pub fn add_music(&mut self, path: &Path, track_name: &str) -> Result<ProjectView, EditorError> {
+        let mut next = self.project.clone();
+        let id = self.media_for(&mut next, path)?;
+        if next.media.iter().find(|m| m.id == id).is_some_and(|m| m.kind != mochi_project::MediaKind::Audio) {
+            return Err(TimelineError::WrongTrackKind.into());
+        }
+        next = mochi_timeline::apply(&next, &EditOp::AddTrack { kind: mochi_project::TrackKind::Audio })?;
+        let track = next.tracks.iter().rev().find(|t| t.kind == mochi_project::TrackKind::Audio).map(|t| t.id.clone()).ok_or(ProjectError::NotFound)?;
+        next = mochi_timeline::apply(
+            &next,
+            &EditOp::SetTrack { track_id: track.clone(), name: Some(track_name.into()), locked: None, muted: None, hidden: None, volume_db: Some(-6.0), duck: Some(true), magnetic: None },
+        )?;
+        next = mochi_timeline::apply(&next, &EditOp::AddClip { media_id: id, track_id: Some(track.clone()), start: Ticks::ZERO })?;
+        let clip = next.clips.iter().find(|c| c.track_id == track).map(|c| c.id.clone()).ok_or(ProjectError::NotFound)?;
+        next = mochi_timeline::apply(&next, &EditOp::LoopToFill { clip_id: clip })?;
+        self.commit(next);
+        self.mark_major();
+        self.refresh_missing();
+        Ok(self.view())
+    }
+
+    /// E21 (v2): đặt logo (watermark) từ file ảnh; giữ góc / cỡ / độ mờ đang có. Một bước hoàn tác.
+    pub fn set_logo(&mut self, path: &Path) -> Result<ProjectView, EditorError> {
+        let mut next = self.project.clone();
+        let id = self.media_for(&mut next, path)?;
+        let watermark = mochi_project::Watermark { media_id: id, ..next.watermark.clone().unwrap_or_default() };
+        next = mochi_timeline::apply(&next, &EditOp::SetWatermark { watermark: Some(watermark) })?;
         self.commit(next);
         self.mark_major();
         self.refresh_missing();

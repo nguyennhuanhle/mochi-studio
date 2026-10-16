@@ -362,7 +362,10 @@
     "applyAllHint": "Copy this clip's background & frame, cursor and webcam settings to every other recording in the project (each recording keeps its own zooms).",
     "font": "Font",
     "ignoreStray": "Ignore stray clicks",
-    "ignoreStrayHint": "click \"Regenerate\" to apply"
+    "ignoreStrayHint": "click \"Regenerate\" to apply",
+    "bgAnimated": "Animated gradient",
+    "animatedPreset": "Preset",
+    "animatedBrand": "Use my two colours (colour 1 → colour 2)"
   },
   "export": {
     "title": "Export video",
@@ -586,7 +589,11 @@
     "removeColor": "Remove this color",
     "font": "Font for new text",
     "hint": "Applies to newly added text and to color pickers; existing text is unchanged.",
-    "save": "Save theme"
+    "save": "Save theme",
+    "logo": "Logo",
+    "noLogo": "none",
+    "pickLogo": "Choose logo image…",
+    "removeLogo": "Remove logo"
   },
   "pack": {
     "button": "Package",
@@ -685,7 +692,10 @@
     "denoise": "Noise reduction (on-device AI)",
     "normalize": "Normalize loudness (−16 LUFS)",
     "compress": "Compressor (more even voice)",
-    "hint": "Processed on your computer; nothing is uploaded. Noise reduction runs in the background for long files; the preview switches to it when ready."
+    "hint": "Processed on your computer; nothing is uploaded. Noise reduction runs in the background for long files; the preview switches to it when ready.",
+    "level": "Noise reduction level",
+    "levelStd": "Standard (fast)",
+    "levelStrong": "Clean voice (strong) — also removes fans, typing; slower"
   },
   "track": {
     "magnetic": "Magnetic track: clips snap together with no gaps",
@@ -863,5 +873,45 @@
     "width": "Width",
     "hold": "Stays after drawing",
     "untilCleared": "until cleared"
+  },
+  "brandkit": {
+    "title": "Video branding",
+    "button": "Branding",
+    "logo": "Logo / watermark (whole video)",
+    "useBrandLogo": "Use brand logo",
+    "pickLogo": "Choose image…",
+    "removeLogo": "Remove logo",
+    "current": "Using: {{name}}",
+    "noLogo": "No logo yet. The logo stays in a corner for the whole video (above all tracks, below captions).",
+    "corner": "Corner",
+    "corner_topLeft": "Top left",
+    "corner_topRight": "Top right",
+    "corner_bottomLeft": "Bottom left",
+    "corner_bottomRight": "Bottom right",
+    "size": "Size (frame width)",
+    "opacity": "Opacity",
+    "margin": "Margin",
+    "intro": "Intro / outro templates",
+    "layout": "Layout",
+    "layout_center": "Centred title + accent line",
+    "layout_band": "Colour band at the bottom",
+    "layout_minimal": "Minimal (typewriter)",
+    "titleText": "Title",
+    "subtitleText": "Subtitle (optional)",
+    "seconds": "Length",
+    "addIntro": "Insert intro at start",
+    "addOutro": "Add outro at end",
+    "introHint": "Uses your brand theme colours and font (🎨). The intro pushes the whole video back; every part is a normal text / shape you can edit. One Ctrl+Z removes the whole template.",
+    "music": "Background music",
+    "addMusic": "Add",
+    "pickMusic": "Choose my own music file…",
+    "musicTrack": "Music",
+    "musicHint": "Library music is made by Mochi Studio and released as CC0 — free to use. Music goes on its own track, ducks under speech and loops to fit the video. If the video gets longer, select the music clip and press \"Loop to fit video\".",
+    "animatedHint": "Animated gradient background: select a recording clip → Background & frame → Background → Animated gradient.",
+    "loop": "Loop to fit video",
+    "loopHint": "Repeat this clip until the end of the picture; the last copy is trimmed and fades out over 2 s",
+    "paletteMusic": "Add background music",
+    "paletteLogo": "Logo / watermark",
+    "paletteIntro": "Insert intro / outro"
   }
 }

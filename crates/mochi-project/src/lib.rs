@@ -59,5 +59,6 @@ pub fn new_project(name: &str) -> Project {
         markers: vec![],
         captions: vec![],
         caption_style: Default::default(),
+        watermark: None,
     }
 }

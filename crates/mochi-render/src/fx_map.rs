@@ -52,6 +52,23 @@ pub fn to_cap_config(
                 path: bg.image.as_ref().map(|p| p.display().to_string()),
             };
         }
+        // E21 (v2): gradient động — mẫu trong danh mục của Cap; tùy chọn dùng hai màu thương hiệu.
+        BackgroundKind::Animated => {
+            static CATALOG: std::sync::OnceLock<Vec<cap_project::AnimatedGradientConfig>> = std::sync::OnceLock::new();
+            let presets = CATALOG.get_or_init(|| cap_project::animated_gradient_catalog().templates.into_iter().map(|t| t.config).collect());
+            let mut config = presets.get(bg.animated_preset as usize).cloned().unwrap_or_default();
+            if bg.animated_brand {
+                let (a, b) = (hex(&bg.color), hex(&bg.color2));
+                config.color_stops = (0..5)
+                    .map(|i| {
+                        let t = i as f32 / 4.0;
+                        let mix = |k: usize| (a[k] as f32 + (b[k] as f32 - a[k] as f32) * t).round() as u16;
+                        cap_project::AnimatedGradientStop { color: [mix(0), mix(1), mix(2)], position: t }
+                    })
+                    .collect();
+            }
+            c.background.source = BackgroundSource::AnimatedGradient { config };
+        }
     }
     if bg.kind != BackgroundKind::None {
         c.background.padding = bg.padding.clamp(0.0, 40.0);
