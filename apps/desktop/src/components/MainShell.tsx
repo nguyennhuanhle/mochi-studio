@@ -55,6 +55,14 @@ export default function MainShell({ children }: { children: ReactNode }) {
     };
   }, [navigate]);
 
+  // R17 (v2): ghi bước (không quay video) xong → mở trình sửa hướng dẫn.
+  useEffect(() => {
+    const un = events.stepsDone.listen(({ payload }) => navigate(`/guide?dir=${encodeURIComponent(payload.dir)}`));
+    return () => {
+      un.then((f) => f());
+    };
+  }, [navigate]);
+
   // Cache vượt giới hạn → đã xóa proxy cũ nhất: báo nhẹ.
   useEffect(() => {
     const un = events.cacheTrimmed.listen(({ payload }) => {

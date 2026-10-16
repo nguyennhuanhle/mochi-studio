@@ -1,0 +1,18 @@
+[package]
+name = "mochi-guide"
+description = "Hướng dẫn từng bước của Mochi Studio (v2: R17 / E23 / X12): dữ liệu bước, xuất HTML / Markdown / Word / PDF"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+chrono = "0.4"

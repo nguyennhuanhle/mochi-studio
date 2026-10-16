@@ -74,6 +74,7 @@ fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
         RecorderEvent::StateChanged { state } => {
             crate::jobs_app::on_recorder_state(app, *state);
             crate::captions_app::on_recorder_state(*state);
+            crate::steps_app::on_recorder_state(app, *state);
             match state {
             RecorderState::Countdown => {
                 hide_main_for_recording(app);
@@ -93,6 +94,7 @@ fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
             }
         }
         RecorderEvent::Finished { recording } if recording.into_project => {
+            crate::steps_app::on_recording_finished(app, &recording.project_dir);
             // R16 (v2): chèn ngay vào project đang mở (trước khi UI nhận sự kiện "finished" và mở lại
             // editor). Bản quá ngắn → chờ người dùng chọn giữ / bỏ.
             if !recording.too_short {
@@ -103,8 +105,10 @@ fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
             }
         }
         RecorderEvent::Finished { recording } => {
+            crate::steps_app::on_recording_finished(app, &recording.project_dir);
             crate::editor_app::precreate_project(app, recording.project_dir.clone());
         }
+        RecorderEvent::Failed { .. } => crate::steps_app::on_recording_cancelled(app),
         _ => {}
     }
 }

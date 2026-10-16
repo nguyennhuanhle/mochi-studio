@@ -4632,6 +4632,7 @@ dependencies = [
  "mochi-captions",
  "mochi-editor",
  "mochi-export",
+ "mochi-guide",
  "mochi-jobs",
  "mochi-models",
  "mochi-preview",
@@ -4646,6 +4647,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "windows 0.60.0",
+ "zip",
 ]
 
 [[package]]
@@ -4660,6 +4662,7 @@ dependencies = [
  "mochi-captions",
  "mochi-editor",
  "mochi-export",
+ "mochi-guide",
  "mochi-jobs",
  "mochi-models",
  "mochi-preview",
@@ -4722,6 +4725,21 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "mochi-guide"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "image 0.25.8",
+ "serde",
+ "serde_json",
+ "specta",
+ "tracing",
+ "zip",
 ]
 
 [[package]]

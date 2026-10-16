@@ -15,6 +15,7 @@ import Teleprompter from "./routes/Teleprompter";
 import Draw from "./routes/Draw";
 import Snip, { ScrollBar } from "./routes/Snip";
 import Annotate from "./routes/Annotate";
+import Guide, { StepsBar } from "./routes/Guide";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -28,12 +29,14 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <Route path="/draw" element={<Draw />} />
         <Route path="/snip" element={<Snip />} />
         <Route path="/scroll-bar" element={<ScrollBar />} />
+        <Route path="/steps-bar" element={<StepsBar />} />
         {/* Cửa sổ chính */}
         <Route path="/" element={<MainShell><Home /></MainShell>} />
         <Route path="/record" element={<MainShell><Record /></MainShell>} />
         <Route path="/recorded" element={<MainShell><Recorded /></MainShell>} />
         <Route path="/editor" element={<MainShell><Editor /></MainShell>} />
         <Route path="/annotate" element={<MainShell><Annotate /></MainShell>} />
+        <Route path="/guide" element={<MainShell><Guide /></MainShell>} />
       </Routes>
     </HashRouter>
   </React.StrictMode>,

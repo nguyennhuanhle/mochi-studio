@@ -23,6 +23,8 @@ mochi-preview = { path = "../mochi-preview" }
 mochi-captions = { path = "../mochi-captions" }
 mochi-analysis = { path = "../mochi-analysis" }
 mochi-models = { path = "../mochi-models" }
+mochi-guide = { path = "../mochi-guide" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 cap-audio = { path = "../../vendor/cap/crates/audio" }
 mochi-export = { path = "../mochi-export" }
 mochi-jobs = { path = "../mochi-jobs" }

@@ -17,6 +17,7 @@ pub mod idle;
 pub mod meter;
 pub mod recovery;
 pub mod snip;
+pub mod steps;
 mod service;
 pub mod targets;
 

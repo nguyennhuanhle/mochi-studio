@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { commands, events, type MissedSchedule } from "../bindings";
+import { commands, events, type GuideInfo, type MissedSchedule } from "../bindings";
 import { useHotkeyLabel } from "../lib/hotkeyLabel";
 import { useOpenProject } from "../lib/useOpenProject";
 import mochiMark from "../assets/mochi-mark.png";
@@ -12,6 +12,10 @@ import BatchExportDialog from "../components/BatchExportDialog";
 
 export default function Home() {
   const { t, i18n } = useTranslation();
+  const [guides, setGuides] = useState<GuideInfo[]>([]);
+  useEffect(() => {
+    commands.guidesList().then(setGuides);
+  }, []);
   const hotkey = useHotkeyLabel();
   const navigate = useNavigate();
   const [recent, setRecent] = useState<string[]>([]);
@@ -80,6 +84,13 @@ export default function Home() {
         <button onClick={() => commands.snipOpen()} title={t("snip.homeHint", { key: hotkey })}>
           📷 {t("snip.home")}
         </button>
+        {/* R17 (v2): ghi hướng dẫn từng bước (không quay video). */}
+        <button title={t("guide.homeHint")} onClick={async () => {
+          const r = await commands.stepsStartOnly();
+          if (r.status === "error") setUnpackError(t("guide.busy"));
+        }}>
+          📋 {t("guide.home")}
+        </button>
         <button
           onClick={async () => {
             const p = await commands.pickBrandFile(false);
@@ -119,6 +130,21 @@ export default function Home() {
           {t("home.newProject")}
         </button>
       </div>
+      {guides.length > 0 && (
+        <section className="stack guides-list">
+          <strong>{t("guide.recent")}</strong>
+          <ul className="plain-list">
+            {guides.slice(0, 5).map((g) => (
+              <li key={g.dir}>
+                <button className="link-btn" onClick={() => navigate(`/guide?dir=${encodeURIComponent(g.dir)}`)}>
+                  📋 {g.title}
+                </button>{" "}
+                <span className="muted small">{t("guide.count", { n: g.steps })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {unpackError && (
         <div className="error-box" role="alert">
           {t("home.unpackFailed", { detail: unpackError })}

@@ -405,3 +405,15 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 .annot-canvas.tool-select { cursor: default; }
 .annot-edit { gap: 8px; }
 .annot-edit input { flex: 1; }
+
+/* R17 / E23 (v2): hướng dẫn từng bước */
+.guide-page { padding: 16px 24px; max-width: 1100px; margin: 0 auto; }
+.guide-title { flex: 1; font-size: 18px; font-weight: 600; }
+.guide-steps { display: flex; flex-direction: column; gap: 18px; }
+.guide-step { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.guide-step-head textarea { flex: 1; font-size: 15px; }
+.guide-n { display: inline-flex; min-width: 28px; height: 28px; border-radius: 14px; background: var(--accent); color: #fff; align-items: center; justify-content: center; font-weight: 600; }
+.guide-shot { position: relative; align-self: flex-start; max-width: 100%; }
+.guide-shot img { display: block; max-width: 100%; max-height: 420px; border-radius: 6px; border: 1px solid var(--border); }
+.guide-ring { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid var(--accent); border-radius: 50%; pointer-events: none; }
+.guides-list { margin-top: 12px; }

@@ -25,6 +25,7 @@ mochi-export = { path = "../../../crates/mochi-export" }
 mochi-captions = { path = "../../../crates/mochi-captions" }
 mochi-models = { path = "../../../crates/mochi-models" }
 mochi-analysis = { path = "../../../crates/mochi-analysis" }
+mochi-guide = { path = "../../../crates/mochi-guide" }
 mochi-jobs = { path = "../../../crates/mochi-jobs" }
 uuid = { version = "1.11.1", features = ["v4"] }
 base64 = "0.22"

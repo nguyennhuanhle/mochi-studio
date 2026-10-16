@@ -47,6 +47,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2e") await roundE(c);
   if (mode === "v2g") await roundG(c);
   if (mode === "v2h") await roundH(c);
+  if (mode === "v2i") await roundI(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -607,4 +608,49 @@ async function roundH({ navigate, outDir, snap, log, sleep }: Ctx) {
   }
   const s = await commands.settingsGet();
   await commands.settingsSet({ ...s, outputRoot: before.outputRoot });
+}
+
+/** Lượt I: trình sửa hướng dẫn (hướng dẫn tổng hợp do `mochi-cli phase7-i` tạo) + đọc tên nút qua UI Automation trên chính cửa sổ Mochi. */
+async function roundI({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  const dir = `${root}/phase7/ui/Demo.mochi-guide`;
+  try {
+    // UI Automation: tên của nút "Chụp màn hình" ở trang chủ (tọa độ màn hình = vị trí cửa sổ + vị trí nút × DPI).
+    navigate("/");
+    await sleep(1500);
+    const btn = byText<HTMLButtonElement>("button", /chụp màn hình|screenshot/i);
+    if (btn) {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      const pos = await getCurrentWindow().innerPosition();
+      const r = btn.getBoundingClientRect();
+      const k = window.devicePixelRatio;
+      const [px, py] = [Math.round(pos.x + (r.left + r.width / 2) * k), Math.round(pos.y + (r.top + r.height / 2) * k)];
+      const first = await commands.stepsProbe(px, py);
+      await sleep(800);
+      const again = await commands.stepsProbe(px, py);
+      log.push(`R17 UI Automation tại nút "${btn.textContent?.trim()}" (${px}, ${py}): lần đầu ${JSON.stringify(first)}, lần sau ${JSON.stringify(again)} (tên, loại, là cửa sổ Mochi → app bỏ qua khi ghi bước)`);
+    }
+    navigate(`/guide?dir=${encodeURIComponent(dir)}`);
+    await sleep(2500);
+    const texts = () => [...document.querySelectorAll<HTMLTextAreaElement>(".guide-step textarea")].map((x) => x.value);
+    log.push(`E23 mở: ${document.querySelectorAll(".guide-step").length} bước, ${document.querySelectorAll(".guide-shot img").length} ảnh; câu: ${texts().join(" | ")}`);
+    await snap("main", "v2i-1-guide");
+    // Đưa bước 2 lên trên, gộp bước 3 vào bước 2, bật "cả màn hình" ở bước 1.
+    document.querySelectorAll<HTMLElement>(".guide-step")[1]?.querySelector<HTMLButtonElement>("button")?.click();
+    await sleep(600);
+    byText<HTMLButtonElement>(".guide-step:nth-child(3) button", /gộp với bước trên|merge with the step above/i)?.click();
+    await sleep(600);
+    document.querySelector<HTMLInputElement>(".guide-step:nth-child(1) input[type=checkbox]")?.click();
+    await sleep(1200);
+    const g = await commands.guideLoad(dir);
+    log.push(`E23 sau khi sửa: ${g.status === "ok" ? g.data.steps.map((s) => `${s.image}${s.full ? " (cả màn hình)" : ""}: ${s.text}`).join(" | ") : g.error}`);
+    byText<HTMLButtonElement>(".guide-page button", /xuất html|export html/i)?.click();
+    for (let i = 0; i < 40 && !byText(".guide-page span", /đã xuất|exported/i); i++) await sleep(250);
+    log.push(`X12 xuất từ giao diện: ${byText(".guide-page span", /đã xuất|exported/i)?.textContent}`);
+    await snap("main", "v2i-2-edited");
+    navigate("/");
+    await sleep(500);
+  } catch (e) {
+    log.push(`v2i error: ${String(e)}`);
+  }
 }

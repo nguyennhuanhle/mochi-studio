@@ -274,6 +274,7 @@ mochi-captions@0.2.0: AGPL-3.0-only
 mochi-desktop@0.2.0: AGPL-3.0-only
 mochi-editor@0.2.0: AGPL-3.0-only
 mochi-export@0.2.0: AGPL-3.0-only
+mochi-guide@0.2.0: AGPL-3.0-only
 mochi-jobs@0.2.0: AGPL-3.0-only
 mochi-models@0.2.0: AGPL-3.0-only
 mochi-preview@0.2.0: AGPL-3.0-only

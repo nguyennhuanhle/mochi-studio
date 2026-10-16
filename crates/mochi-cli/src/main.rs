@@ -20,6 +20,7 @@ mod phase7_c;
 mod phase7_d;
 mod phase7_e;
 mod phase7_g;
+mod phase7_i;
 mod phase7_r15;
 mod editor_scenario;
 mod export_cmd;
@@ -148,6 +149,8 @@ enum Command {
     Phase7E,
     /// Phase 7 lượt G (v2): dải kiểu + webcam thông minh
     Phase7G,
+    /// Phase 7 lượt I (v2): xuất hướng dẫn từng bước (HTML / Markdown / Word / PDF)
+    Phase7I,
     /// R15 (v2): tự dừng / tự tạm dừng khi quay cửa sổ thử (không quay màn hình người dùng)
     Phase7R15,
     /// Phase 4: quay vùng 64×64 + webcam + mic (Tiêu chuẩn, 60 fps); người dùng rút thiết bị giữa chừng (R06, R07)
@@ -261,6 +264,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Phase7D => phase7_d::run().await,
         Command::Phase7E => phase7_e::run().await,
         Command::Phase7G => phase7_g::run().await,
+        Command::Phase7I => phase7_i::run().await,
         Command::Phase7R15 => phase7_r15::run().await,
         Command::DeviceLoss { secs, camera, mic, pause_at, keep } => {
             device_scenario::run(secs, &camera, &mic, pause_at, keep).await

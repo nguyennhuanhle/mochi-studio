@@ -4,6 +4,7 @@
 mod analysis_app;
 mod brand_app;
 mod snip_app;
+mod steps_app;
 mod captions_app;
 mod capture_exclude;
 mod clipboard;
@@ -95,6 +96,16 @@ fn specta_builder() -> tauri_specta::Builder {
             editor_app::player_copy_frame,
             brand_app::music_library,
             snip_app::snip_open,
+            steps_app::steps_arm,
+            steps_app::steps_start_only,
+            steps_app::steps_stop,
+            steps_app::guide_load,
+            steps_app::guide_save,
+            steps_app::guide_image,
+            steps_app::guide_export,
+            steps_app::guides_list,
+            steps_app::guide_reveal,
+            steps_app::steps_probe,
             snip_app::snip_init,
             snip_app::snip_finish,
             snip_app::snip_scroll_stop,
@@ -171,7 +182,9 @@ fn specta_builder() -> tauri_specta::Builder {
             analysis_app::AnalysisProgress,
             draw_app::DrawToggle,
             snip_app::SnipSaved,
-            snip_app::ScrollProgress
+            snip_app::ScrollProgress,
+            steps_app::StepsProgress,
+            steps_app::StepsDone
         ])
 }
 
@@ -214,6 +227,7 @@ pub async fn run() {
         .manage(export_app::ExportAppState::default())
         .manage(jobs_app::JobsAppState::default())
         .manage(snip_app::SnipState::default())
+        .manage(steps_app::StepsState::default())
         .setup(move |app| {
             builder.mount_events(app);
             app.manage(settings::SettingsState::load(app.handle())?);

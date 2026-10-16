@@ -75,6 +75,13 @@ export default function Editor() {
   const [showBrand, setShowBrand] = useState(false);
   const [showBrandKit, setShowBrandKit] = useState(false);
   const [showRedact, setShowRedact] = useState(false);
+  // R17 / E23 (v2): hướng dẫn từng bước ghi cùng bản quay của project này.
+  const [guideDir, setGuideDir] = useState<string | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const here = view.dir.toLowerCase().replace(/[\\/]+$/, "");
+    commands.guidesList().then((gs) => setGuideDir(gs.find((g) => (g.sourceProject ?? "").toLowerCase().replace(/[\\/]+$/, "") === here)?.dir ?? null));
+  }, [view?.dir]);
   const [showCaptions, setShowCaptions] = useState(false);
   // E22 (v2): bảng lệnh Ctrl+K.
   const [palette, setPalette] = useState(false);
@@ -576,6 +583,11 @@ export default function Editor() {
         >
           {packing ? t("pack.progress", { pct: packing.total ? Math.round((packing.done / packing.total) * 100) : 0 }) : `📦 ${t("pack.button")}`}
         </button>
+        {guideDir && (
+          <button title={t("guide.openHint")} onClick={() => navigate(`/guide?dir=${encodeURIComponent(guideDir)}`)}>
+            📋 {t("guide.open")}
+          </button>
+        )}
         <button
           title={t("record.insertHint")}
           onClick={async () => {

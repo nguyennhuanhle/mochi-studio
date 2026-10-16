@@ -500,6 +500,91 @@ async snipOpen() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Trang quay: bật / tắt ghi bước cho lần quay sắp bắt đầu.
+ */
+async stepsArm(on: boolean) : Promise<void> {
+    await TAURI_INVOKE("steps_arm", { on });
+},
+/**
+ * "Ghi hướng dẫn từng bước" (không quay video): thu nhỏ cửa sổ chính, hiện thanh "Dừng".
+ */
+async stepsStartOnly() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("steps_start_only") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Dừng ghi bước (chỉ ghi bước) → mở trình sửa.
+ */
+async stepsStop() : Promise<string | null> {
+    return await TAURI_INVOKE("steps_stop");
+},
+async guideLoad(dir: string) : Promise<Result<Guide, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("guide_load", { dir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async guideSave(dir: string, guide: Guide) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("guide_save", { dir, guide }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Ảnh của bước (bản đã chú thích nếu có) dạng data URL JPEG (xem nhanh trong trình sửa).
+ */
+async guideImage(dir: string, image: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("guide_image", { dir, image }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * X12: xuất vào `export/` của thư mục hướng dẫn. `format`: "html" | "md" | "docx" | "pdf".
+ */
+async guideExport(dir: string, format: string, labels: Labels) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("guide_export", { dir, format, labels }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Các hướng dẫn trong thư mục `Guides` (mới nhất trước).
+ */
+async guidesList() : Promise<GuideInfo[]> {
+    return await TAURI_INVOKE("guides_list");
+},
+/**
+ * Mở thư mục / file bằng Explorer.
+ */
+async guideReveal(path: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("guide_reveal", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Bài tự kiểm (chỉ khi đang chạy chế độ tự chụp): phần tử UI Automation tại (x, y) — để kiểm đọc tên nút
+ * trên chính cửa sổ Mochi (không đọc cửa sổ khác). Ngoài chế độ tự kiểm luôn trả None.
+ */
+async stepsProbe(x: number, y: number) : Promise<[string, string, boolean] | null> {
+    return await TAURI_INVOKE("steps_probe", { x, y });
+},
 async snipInit() : Promise<Result<SnipInit, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("snip_init") };
@@ -1000,7 +1085,9 @@ recorderEventMsg: RecorderEventMsg,
 regionSelected: RegionSelected,
 scheduleEvent: ScheduleEvent,
 scrollProgress: ScrollProgress,
-snipSaved: SnipSaved
+snipSaved: SnipSaved,
+stepsDone: StepsDone,
+stepsProgress: StepsProgress
 }>({
 analysisProgress: "analysis-progress",
 autosaveStatus: "autosave-status",
@@ -1017,7 +1104,9 @@ recorderEventMsg: "recorder-event-msg",
 regionSelected: "region-selected",
 scheduleEvent: "schedule-event",
 scrollProgress: "scroll-progress",
-snipSaved: "snip-saved"
+snipSaved: "snip-saved",
+stepsDone: "steps-done",
+stepsProgress: "steps-progress"
 })
 
 /** user-defined constants **/
@@ -1592,6 +1681,18 @@ export type EditorError = { code: "project"; error: ProjectError } | { code: "ti
  */
 { code: "inUse"; clipIds: string[] } | { code: "nothingToUndo" }
 /**
+ * Phần tử dưới con trỏ lúc click (UI Automation).
+ */
+export type Element = { 
+/**
+ * Tên (nhãn) của nút / mục — không bao giờ là nội dung ô nhập liệu; rỗng với ô mật khẩu.
+ */
+name: string; 
+/**
+ * Loại: "button", "menuItem", "tabItem", "hyperlink", "checkBox", "edit", "listItem", "comboBox", … hoặc "".
+ */
+kind: string }
+/**
  * Lỗi xuất. Mỗi biến thể ứng với một luật K-X hoặc một ca lỗi trong use case.
  */
 export type ExportError = 
@@ -1738,6 +1839,40 @@ software: boolean;
  * Driver cũ hơn mức tối thiểu (WDDM 2.6, xem `MIN_DRIVER_MAJOR`).
  */
 oldDriver: boolean }
+export type Guide = { version: number; title: string; createdAt: string; 
+/**
+ * Project bản quay đi kèm (khi ghi bước cùng lúc quay video).
+ */
+sourceProject?: string | null; steps: GuideStep[] }
+/**
+ * Một hướng dẫn trong danh sách (trang chủ / editor).
+ */
+export type GuideInfo = { dir: string; title: string; steps: number; createdAt: string; sourceProject: string | null }
+export type GuideStep = { id: string; 
+/**
+ * Giây tính từ lúc bắt đầu ghi (khớp thời gian bản quay khi ghi cùng video).
+ */
+t: number; 
+/**
+ * Ảnh màn hình lúc click (tên file trong thư mục hướng dẫn).
+ */
+image: string; 
+/**
+ * Vị trí click trong ảnh (0–1).
+ */
+x: number; y: number; element?: Element | null; 
+/**
+ * Bấm đúp.
+ */
+double?: boolean; 
+/**
+ * Câu mô tả (sửa được; "**…**" = chữ đậm). Rỗng = UI tự sinh theo `element`.
+ */
+text?: string; 
+/**
+ * Dùng cả màn hình thay vì vùng quanh chỗ click.
+ */
+full?: boolean }
 /**
  * Phím tắt không đăng ký được (app khác đang dùng) + phím gợi ý còn trống.
  */
@@ -1797,6 +1932,22 @@ export type KeysPosition = "bottomCenter" | "bottomLeft" | "bottomRight" | "topC
  * `All` ghi mọi phím và chỉ bật được sau hộp thoại cảnh báo ở UI.
  */
 export type KeystrokeMode = "off" | "modifiersOnly" | "all"
+/**
+ * Nhãn dùng khi xuất (theo ngôn ngữ của người dùng).
+ */
+export type Labels = { 
+/**
+ * "Bước {n}" — `{n}` được thay bằng số bước.
+ */
+step: string; 
+/**
+ * Chân trang, vd. "Tạo bằng Mochi Studio".
+ */
+footer: string; 
+/**
+ * Thuộc tính `lang` của HTML ("vi" / "en").
+ */
+lang: string }
 /**
  * E15: chỉnh màu cơ bản + viền + bo góc + khung thiết bị, áp cho mọi clip có hình.
  */
@@ -2281,6 +2432,14 @@ export type SnipSaved = { path: string; note: string | null }
  * Một cửa sổ để chọn khi chụp (tọa độ pixel vật lý, tính từ góc trên trái của màn hình đang chụp).
  */
 export type SnipWindow = { title: string; x: number; y: number; w: number; h: number }
+/**
+ * Ghi bước (chỉ ghi bước) xong → mở trình sửa.
+ */
+export type StepsDone = { dir: string }
+/**
+ * Số bước đã ghi.
+ */
+export type StepsProgress = { count: number }
 /**
  * R12 (v2): một nét vẽ lên màn hình lúc quay. Tọa độ chuẩn hóa 0–1 theo khung bản quay; thời gian trong
  * media (các segment nối liền).

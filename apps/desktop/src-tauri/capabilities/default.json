@@ -10,7 +10,8 @@
     "teleprompter",
     "draw-overlay",
     "snip",
-    "scroll-bar"
+    "scroll-bar",
+    "steps-bar"
   ],
   "permissions": [
     "core:default"

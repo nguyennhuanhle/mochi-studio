@@ -66,6 +66,12 @@ export default function Record() {
   const [schedule, setSchedule] = useState<ScheduledRecording | null>(null);
   // R14 (v2): teleprompter cần loại cửa sổ khỏi bản quay (Windows 10 2004+).
   const [excludeOk, setExcludeOk] = useState(true);
+  // R17 (v2): ghi bước cho lần quay sắp tới; rời trang = tắt (không "nhớ" cho lần sau).
+  const [stepsOn, setStepsOn] = useState(false);
+  useEffect(() => {
+    commands.stepsArm(stepsOn);
+  }, [stepsOn]);
+  useEffect(() => () => void commands.stepsArm(false), []);
   const [tpError, setTpError] = useState<string | null>(null);
   useEffect(() => {
     commands.captureExclusionSupported().then(setExcludeOk);
@@ -617,6 +623,11 @@ export default function Record() {
           )}
         </div>
         <div className="stack" style={{ alignItems: "flex-end" }}>
+          {/* R17 (v2): ghi bước cùng lúc quay — chỉ cho lần quay này (opt-in). */}
+          <label className="check small" title={t("guide.withVideoHint")}>
+            <input type="checkbox" checked={stepsOn} onChange={(e) => setStepsOn(e.target.checked)} />
+            <span>📋 {t("guide.withVideo")}</span>
+          </label>
           <button
             disabled={!excludeOk}
             title={excludeOk ? t("tp.openHint") : t("tp.unsupported")}
