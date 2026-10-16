@@ -79,6 +79,7 @@ fn build_project(dir: &Path) -> anyhow::Result<()> {
         transition_in: None,
         transition_out: None,
         transform: None,
+        keyframes: None,
     })
     .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     s.save(true).map_err(|e| anyhow::anyhow!(e.to_string()))?;

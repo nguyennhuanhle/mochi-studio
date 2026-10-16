@@ -22,6 +22,7 @@ mochi-render = { path = "../mochi-render" }
 mochi-preview = { path = "../mochi-preview" }
 mochi-captions = { path = "../mochi-captions" }
 mochi-analysis = { path = "../mochi-analysis" }
+mochi-models = { path = "../mochi-models" }
 cap-audio = { path = "../../vendor/cap/crates/audio" }
 mochi-export = { path = "../mochi-export" }
 mochi-jobs = { path = "../mochi-jobs" }

@@ -27,6 +27,7 @@ import BrandDialog from "../components/BrandDialog";
 import BrandKitDialog from "../components/BrandKitDialog";
 import CommandPalette, { type PaletteCommand } from "../components/CommandPalette";
 import CutReviewDialog from "../components/CutReviewDialog";
+import RedactDialog from "../components/RedactDialog";
 import TranscriptPanel from "../components/TranscriptPanel";
 import { brandFont } from "../lib/brand";
 import SaveFailedDialog from "../components/SaveFailedDialog";
@@ -73,6 +74,7 @@ export default function Editor() {
   const [showMarkers, setShowMarkers] = useState(false);
   const [showBrand, setShowBrand] = useState(false);
   const [showBrandKit, setShowBrandKit] = useState(false);
+  const [showRedact, setShowRedact] = useState(false);
   const [showCaptions, setShowCaptions] = useState(false);
   // E22 (v2): bảng lệnh Ctrl+K.
   const [palette, setPalette] = useState(false);
@@ -474,6 +476,7 @@ export default function Editor() {
     { id: "captions", label: t("captions.title"), run: () => setShowCaptions(true) },
     { id: "transcript", label: t("transcript.title"), run: () => setShowTranscript(true) },
     { id: "cuts", label: t("cuts.title"), run: () => setShowCuts(true) },
+    { id: "redact", label: t("redact.title"), run: () => setShowRedact(true) },
     {
       id: "cutRange",
       label: t("palette.cutRange"),
@@ -749,6 +752,9 @@ export default function Editor() {
         <button onClick={() => setShowCuts(true)} title={t("cuts.title")}>
           ✂ {t("cuts.button")}
         </button>
+        <button onClick={() => setShowRedact(true)} title={t("redact.title")}>
+          🛡 {t("redact.button")}
+        </button>
         <span style={{ flex: 1 }} />
         <label className="row small">
           {t("polish.aspect")}
@@ -829,6 +835,7 @@ export default function Editor() {
         />
       )}
       {showBrand && <BrandDialog onClose={() => setShowBrand(false)} />}
+      {showRedact && <RedactDialog apply={apply} onClose={() => setShowRedact(false)} />}
       {showBrandKit && <BrandKitDialog view={view} apply={apply} onView={setView} onError={showError} onClose={() => setShowBrandKit(false)} />}
       {showCaptions && (
         <CaptionsDialog view={view} playhead={playhead} apply={apply} onClose={() => setShowCaptions(false)} onSeek={(at) => commands.playerSeek(at)} />

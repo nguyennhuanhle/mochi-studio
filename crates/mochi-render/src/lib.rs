@@ -514,7 +514,16 @@ impl Renderer {
                 out.push(Layer::Quad { frame: Some(frame), q });
             }
             ClipContent::Blur { x, y, width, height, pixelate, strength } => {
-                let (x0, y0, x1, y1) = (*x as f32, *y as f32, (*x + *width) as f32, (*y + *height) as f32);
+                // E19 (v2): vị trí / cỡ theo transform + keyframe (che bám chữ khi màn hình cuộn): tâm dời
+                // (x − 0,5; y − 0,5) khung, cỡ nhân `scale`. Không keyframe → đúng vùng gốc như v1.
+                let s = (tf.scale as f32 * m.scale).max(0.01);
+                let (hw, hh) = (*width as f32 * s / 2.0, *height as f32 * s / 2.0);
+                let cx = (*x + *width / 2.0) as f32 + (tf.x as f32 - 0.5) + m.dx / fw;
+                let cy = (*y + *height / 2.0) as f32 + (tf.y as f32 - 0.5) + m.dy / fh;
+                let (x0, y0, x1, y1) = ((cx - hw).clamp(0.0, 1.0), (cy - hh).clamp(0.0, 1.0), (cx + hw).clamp(0.0, 1.0), (cy + hh).clamp(0.0, 1.0));
+                if x1 - x0 < 1e-4 || y1 - y0 < 1e-4 {
+                    return;
+                }
                 out.push(Layer::Blur {
                     rect: [x0 * 2.0 - 1.0, 1.0 - y1 * 2.0, x1 * 2.0 - 1.0, 1.0 - y0 * 2.0],
                     uv: [x0, y0, x1, y1],

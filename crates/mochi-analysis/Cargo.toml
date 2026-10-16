@@ -13,6 +13,7 @@ cap-project = { path = "../../vendor/cap/crates/project" }
 ffmpeg = { workspace = true }
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-23"] }
 realfft = "3.4"
+image = { version = "0.25", default-features = false }
 anyhow = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true }

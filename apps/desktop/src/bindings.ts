@@ -439,9 +439,11 @@ async previewResize(rect: RectArg) : Promise<void> {
 },
 /**
  * Ẩn tạm preview native khi UI mở hộp thoại đè lên (HTML không vẽ được trên HWND con).
+ * `seq` tăng dần theo thứ tự UI gửi: lệnh IPC có thể tới sai thứ tự (mở / đóng hộp thoại liền nhau,
+ * StrictMode chạy effect hai lần) → bỏ lệnh cũ hơn lệnh đã áp.
  */
-async previewSetVisible(visible: boolean) : Promise<void> {
-    await TAURI_INVOKE("preview_set_visible", { visible });
+async previewSetVisible(visible: boolean, seq: number) : Promise<void> {
+    await TAURI_INVOKE("preview_set_visible", { visible, seq });
 },
 async previewDetach() : Promise<void> {
     await TAURI_INVOKE("preview_detach");
@@ -693,6 +695,35 @@ async analysisSuggest(options: AnalysisOptions) : Promise<Result<AnalysisResult,
 },
 async analysisCancel() : Promise<void> {
     await TAURI_INVOKE("analysis_cancel");
+},
+/**
+ * Model OCR đã có trên máy chưa (+ dung lượng để hỏi tải).
+ */
+async redactModel() : Promise<[boolean, number]> {
+    return await TAURI_INVOKE("redact_model");
+},
+/**
+ * Tải model OCR (người dùng đã đồng ý ở UI, biết trước dung lượng). Tiến độ qua `AnalysisProgress` "download".
+ */
+async redactDownloadModel() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("redact_download_model") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * E19 (v2): dựng từng khung của timeline (đúng renderer của xuất), đọc chữ (OCR trên máy, không gửi đi
+ * đâu), tìm thông tin nhạy cảm, nối thành vùng che đi theo chữ. Chỉ trả đề xuất — áp dụng ở UI (op `batch`).
+ */
+async redactSuggest(options: RedactOptions) : Promise<Result<RedactTrack[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("redact_suggest", { options }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 },
 /**
  * R12 / R14 bị khóa trên máy này không — kèm build để UI giải thích.
@@ -1439,7 +1470,7 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
 /**
  * E10: thêm chữ hoặc vùng làm mờ trên track overlay (tạo track nếu chưa có).
  */
-{ op: "addOverlay"; content: ClipContent; start: Ticks; duration: Ticks; trackId: string | null; transitionIn?: Transition | null; transitionOut?: Transition | null; transform?: Transform | null } | 
+{ op: "addOverlay"; content: ClipContent; start: Ticks; duration: Ticks; trackId: string | null; transitionIn?: Transition | null; transitionOut?: Transition | null; transform?: Transform | null; keyframes?: Keyframe[] | null } | 
 /**
  * E10: sửa nội dung chữ / vùng làm mờ.
  */
@@ -2006,6 +2037,26 @@ export type RecordingStats = { elapsedMs: number; bytes: number; freeBytes: numb
 export type RecoverableRecording = { projectDir: string; recordingDir: string; name: string; segments: number; estimatedDurationMs: number }
 export type RectArg = { x: number; y: number; width: number; height: number }
 /**
+ * E19 (v2): tùy chọn "Tìm thông tin nhạy cảm".
+ */
+export type RedactOptions = { email: boolean; phone: boolean; secret: boolean; card: boolean; 
+/**
+ * Từ khóa người dùng nhập (tối đa 50, mỗi từ ≥ 2 ký tự).
+ */
+keywords: string[]; 
+/**
+ * Đọc mỗi bao nhiêu giây (0,25–1).
+ */
+step: number }
+/**
+ * Một vùng che đề xuất: loại, bản che bớt, và vị trí theo thời gian (giây trên timeline).
+ */
+export type RedactTrack = { kind: SensitiveKind; masked: string; start: number; end: number; 
+/**
+ * (giây, x0, y0, x1, y1) ở các khung đã đọc.
+ */
+samples: ([number, [number, number, number, number]])[] }
+/**
  * Kết quả khung chọn vùng: None = người dùng hủy.
  */
 export type RegionSelected = CaptureTarget | null
@@ -2020,6 +2071,19 @@ export type ScheduledRecording = {
  * Giờ bắt đầu, mili giây Unix (giờ máy).
  */
 atMs: number; config: RecordingConfig }
+export type SensitiveKind = "email" | "phone" | 
+/**
+ * Chuỗi giống khóa API / token / mật khẩu sinh ngẫu nhiên.
+ */
+"secret" | 
+/**
+ * Số thẻ thanh toán (13–19 chữ số, đúng Luhn).
+ */
+"card" | 
+/**
+ * Từ khóa người dùng nhập.
+ */
+"keyword"
 export type Settings = { hotkeys: Hotkeys; 
 /**
  * Thư mục lưu bản quay; None = `Videos\Mochi Studio`.

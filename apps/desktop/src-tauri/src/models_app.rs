@@ -15,6 +15,10 @@ pub struct ModelStatus {
 }
 
 pub fn models_dir(app: &AppHandle) -> PathBuf {
+    // Bài tự kiểm (bản dev): thư mục model riêng, không đụng dữ liệu thật của người dùng.
+    if let Some(dir) = mochi_project::test_env("MOCHI_TEST_MODELS_DIR") {
+        return PathBuf::from(dir);
+    }
     app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir()).join("models")
 }
 

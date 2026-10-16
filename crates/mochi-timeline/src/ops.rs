@@ -154,6 +154,10 @@ pub enum EditOp {
         #[serde(default)]
         #[specta(optional)]
         transform: Option<Transform>,
+        /// E19 (v2): vùng che đi theo chữ khi cuộn — keyframe vị trí / cỡ đặt sẵn.
+        #[serde(default)]
+        #[specta(optional)]
+        keyframes: Option<Vec<Keyframe>>,
     },
     /// E10: sửa nội dung chữ / vùng làm mờ.
     #[serde(rename_all = "camelCase")]
@@ -619,7 +623,7 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
             p.canvas.width = (*width).clamp(240, 7680) & !1;
             p.canvas.height = (*height).clamp(240, 7680) & !1;
         }
-        EditOp::AddOverlay { content, start, duration, track_id, transition_in, transition_out, transform } => {
+        EditOp::AddOverlay { content, start, duration, track_id, transition_in, transition_out, transform, keyframes } => {
             if !content.is_overlay() {
                 return Err(TimelineError::WrongTrackKind);
             }
@@ -652,7 +656,7 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
                 transform: transform.or(is_text.then_some(Transform { x: 0.5, y: 0.85, scale: 1.0, opacity: 1.0, rotation: 0.0 })),
                 content: sanitize_overlay(content.clone()),
                 hold: None,
-                keyframes: vec![],
+                keyframes: keyframes.clone().unwrap_or_default(),
                 transition_in: *transition_in,
                 transition_out: *transition_out,
                 look: Default::default(),
@@ -1282,6 +1286,7 @@ mod tests {
                 transition_in: None,
                 transition_out: None,
                 transform: None,
+                keyframes: None,
             },
         )
         .unwrap();
@@ -1302,7 +1307,7 @@ mod tests {
         let a = p.clips[0].id.clone();
         p = crate::apply(&p, &EditOp::DetachAudio { clip_id: a }).unwrap();
         let text = ClipContent::Text { text: "x".into(), font: String::new(), size_px: 40.0, color: "#FFFFFF".into(), background: None };
-        p = crate::apply(&p, &EditOp::AddOverlay { content: text, start: Ticks::from_secs(4.0), duration: Ticks::from_secs(2.0), track_id: None, transition_in: None, transition_out: None, transform: None }).unwrap();
+        p = crate::apply(&p, &EditOp::AddOverlay { content: text, start: Ticks::from_secs(4.0), duration: Ticks::from_secs(2.0), track_id: None, transition_in: None, transition_out: None, transform: None, keyframes: None }).unwrap();
         p = crate::apply(&p, &EditOp::AddMarker { at: Ticks::from_secs(8.0), label: "m".into() }).unwrap();
         let w = |a: f64, b: f64, t: &str| mochi_project::CaptionWord { start: Ticks::from_secs(a), end: Ticks::from_secs(b), text: t.into(), p: None };
         let cap = mochi_project::Caption {

@@ -263,6 +263,7 @@ fn export(root: &std::path::Path) -> anyhow::Result<()> {
         transition_in: None,
         transition_out: None,
         transform: None,
+        keyframes: None,
     })
     .map_err(e)?;
     s.save(false).map_err(e)?;

@@ -61,6 +61,26 @@ pub const CATALOG: &[ModelInfo] = &[
     whisper!("whisper-tiny", "ggml-tiny.bin", 77_691_713, "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"),
     whisper!("whisper-base", "ggml-base.bin", 147_951_465, "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"),
     whisper!("whisper-small", "ggml-small.bin", 487_601_967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"),
+    // E19 (v2): đọc chữ tiếng Việt trên khung hình. Ghim đúng bản (commit) trên HuggingFace.
+    ModelInfo {
+        id: "ocr-vi",
+        feature: "ocr",
+        license: "Apache-2.0",
+        files: &[
+            ModelFile {
+                name: "ocr-ppocrv5-mobile-det.onnx",
+                url: "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+                bytes: 4_826_518,
+                sha256: "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+            },
+            ModelFile {
+                name: "ocr-easyocr-latin-g2.onnx",
+                url: "https://huggingface.co/xberg-io/sceptre-latin_g2/resolve/94d0e80dfd8d7c6a290468b1013727b3ee7fb3b1/latin_g2.onnx",
+                bytes: 15_400_080,
+                sha256: "69ff1f543bb2b733708d4ab9e25d7dd3a9a25033da163698236211e36df4c787",
+            },
+        ],
+    },
 ];
 
 pub fn get(id: &str) -> Option<&'static ModelInfo> {

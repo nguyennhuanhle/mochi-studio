@@ -159,3 +159,94 @@ pub async fn analysis_suggest(app: AppHandle, options: AnalysisOptions) -> Resul
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// E19 (v2): tùy chọn "Tìm thông tin nhạy cảm".
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactOptions {
+    pub email: bool,
+    pub phone: bool,
+    pub secret: bool,
+    pub card: bool,
+    /// Từ khóa người dùng nhập (tối đa 50, mỗi từ ≥ 2 ký tự).
+    pub keywords: Vec<String>,
+    /// Đọc mỗi bao nhiêu giây (0,25–1).
+    pub step: f64,
+}
+
+const OCR_MODEL: &str = "ocr-vi";
+
+/// Model OCR đã có trên máy chưa (+ dung lượng để hỏi tải).
+#[tauri::command]
+#[specta::specta]
+pub fn redact_model(app: AppHandle) -> (bool, f64) {
+    let m = mochi_models::get(OCR_MODEL).expect("danh mục có ocr-vi");
+    (mochi_models::is_installed(&crate::models_app::models_dir(&app), m), m.bytes() as f64)
+}
+
+/// Tải model OCR (người dùng đã đồng ý ở UI, biết trước dung lượng). Tiến độ qua `AnalysisProgress` "download".
+#[tauri::command]
+#[specta::specta]
+pub async fn redact_download_model(app: AppHandle) -> Result<(), String> {
+    let m = mochi_models::get(OCR_MODEL).ok_or("thiếu model")?;
+    let dir = crate::models_app::models_dir(&app);
+    CANCEL.store(false, Ordering::Relaxed);
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        mochi_models::download(&dir, m, CANCEL.clone(), |done, total| {
+            let _ = AnalysisProgress { stage: "download".into(), pct: done as f32 / total.max(1) as f32 * 100.0 }.emit(&handle);
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// E19 (v2): dựng từng khung của timeline (đúng renderer của xuất), đọc chữ (OCR trên máy, không gửi đi
+/// đâu), tìm thông tin nhạy cảm, nối thành vùng che đi theo chữ. Chỉ trả đề xuất — áp dụng ở UI (op `batch`).
+#[tauri::command]
+#[specta::specta]
+pub async fn redact_suggest(app: AppHandle, options: RedactOptions) -> Result<Vec<mochi_analysis::redact::RedactTrack>, String> {
+    let m = mochi_models::get(OCR_MODEL).ok_or("thiếu model")?;
+    let dir = crate::models_app::models_dir(&app);
+    if !mochi_models::is_installed(&dir, m) {
+        return Err("ocrModelMissing".into());
+    }
+    let state = app.state::<EditorAppState>();
+    let (project, paths) = state
+        .with_session(|s| {
+            let p = s.project().clone();
+            let paths: std::collections::HashMap<String, std::path::PathBuf> =
+                p.media.iter().filter_map(|x| s.media_path(&x.id).map(|path| (x.id.clone(), path))).collect();
+            (p, paths)
+        })
+        .ok_or("chưa mở project")?;
+    CANCEL.store(false, Ordering::Relaxed);
+    let hold = crate::captions_app::recording_flag();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        mochi_models::verify(&dir, m)?;
+        let mut ocr = mochi_analysis::ocr::Ocr::open(&mochi_models::file_path(&dir, &m.files[0]), &mochi_models::file_path(&dir, &m.files[1])).map_err(|e| format!("{e:#}"))?;
+        let gpu = mochi_render::GpuContext::new().map_err(|e| format!("{e:#}"))?;
+        let mut renderer = mochi_render::Renderer::new(gpu.clone());
+        // Khung lớn hơn 1920 ngang → dựng thu nhỏ (chữ giao diện vẫn đủ to để đọc).
+        let (cw, ch) = (project.canvas.width.max(2), project.canvas.height.max(2));
+        let (w, h) = if cw > 1920 { (1920, ((ch as u64 * 1920 / cw as u64) as u32).max(2) & !1) } else { (cw, ch) };
+        let total = mochi_export::settings::duration_of(&project).secs();
+        let words: Vec<String> = options.keywords.iter().map(|k| k.trim().chars().take(80).collect::<String>()).filter(|k: &String| k.chars().count() >= 2).take(50).collect();
+        let opt = mochi_analysis::redact::Options { email: options.email, phone: options.phone, secret: options.secret, card: options.card, keywords: words };
+        let frame = |t: f64| {
+            let (tex, _) = tauri::async_runtime::block_on(renderer.render_sized(&project, &paths, Ticks::from_secs(t), true, Some((w, h))));
+            Some((mochi_render::read_texture_rgba(&gpu, &tex), w, h))
+        };
+        let started = std::time::Instant::now();
+        let (tracks, stats) = mochi_analysis::redact::scan(total, options.step.clamp(0.25, 1.0), frame, &mut ocr, &opt, &CANCEL, &hold, |p| {
+            let _ = AnalysisProgress { stage: "ocr".into(), pct: p }.emit(&handle);
+        })
+        .map_err(|e| if CANCEL.load(Ordering::Relaxed) { "cancelled".to_string() } else { format!("{e:#}") })?;
+        // Không ghi chữ đọc được vào nhật ký (quyền riêng tư) — chỉ số lượng.
+        tracing::info!("E19: {} khung, OCR {} khung, {} vùng, {:.1} s", stats.frames, stats.ocr_frames, tracks.len(), started.elapsed().as_secs_f64());
+        Ok(tracks)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

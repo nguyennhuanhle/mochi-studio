@@ -11,7 +11,8 @@ import { Check, ColorField, Section, Select, Slider } from "./controls";
 export default function ClipFxInspector(props: { clip: Clip; playhead: Ticks; apply: (op: EditOp) => Promise<boolean> }) {
   const { clip } = props;
   const c = clip.content.type;
-  const visual = c !== "audio" && c !== "blur" && c !== "spotlight";
+  // E19 (v2): vùng làm mờ cũng có vị trí / cỡ + keyframe (che bám theo chữ khi cuộn).
+  const visual = c !== "audio" && c !== "spotlight";
   const media = c === "video" || c === "recording" || c === "image";
   const canFreeze = (c === "video" || c === "recording") && clip.hold == null;
   const audible = c === "video" || c === "recording" || c === "audio";
@@ -87,8 +88,12 @@ function MotionSection(props: { clip: Clip; playhead: Ticks; apply: (op: EditOp)
       <Slider label={t("polish.posX")} value={cur.x} min={-0.5} max={1.5} step={0.01} format={pct} onCommit={(x) => set({ x })} />
       <Slider label={t("polish.posY")} value={cur.y} min={-0.5} max={1.5} step={0.01} format={pct} onCommit={(y) => set({ y })} />
       <Slider label={t("polish.scale")} value={cur.scale} min={0.1} max={5} step={0.05} format={(v) => `${v.toFixed(2)}×`} onCommit={(scale) => set({ scale })} />
-      <Slider label={t("fx.rotation")} value={cur.rotation ?? 0} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(rotation) => set({ rotation })} />
-      <Slider label={t("fx.opacity")} value={cur.opacity} min={0} max={1} step={0.01} format={pct} onCommit={(opacity) => set({ opacity })} />
+      {clip.content.type !== "blur" && (
+        <>
+          <Slider label={t("fx.rotation")} value={cur.rotation ?? 0} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(rotation) => set({ rotation })} />
+          <Slider label={t("fx.opacity")} value={cur.opacity} min={0} max={1} step={0.01} format={pct} onCommit={(opacity) => set({ opacity })} />
+        </>
+      )}
       <div className="row wrap">
         <button
           disabled={!inside}

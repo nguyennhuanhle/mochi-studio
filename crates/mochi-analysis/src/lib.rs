@@ -10,6 +10,8 @@
 pub mod activity;
 pub mod align;
 pub mod fillers;
+pub mod ocr;
+pub mod redact;
 pub mod vad;
 pub mod voice;
 

@@ -354,9 +354,10 @@ async fn brand(root: &Path) -> anyhow::Result<()> {
                 transition_in: None,
                 transition_out: tr(TransitionKind::Fade, 0.5),
                 transform: None,
+                keyframes: None,
             },
-            EditOp::AddOverlay { content: text("Mochi Studio", 96.0), start: secs(0.3), duration: secs(3.4), track_id: None, transition_in: tr(TransitionKind::SlideUp, 0.6), transition_out: tr(TransitionKind::Fade, 0.4), transform: at(0.45) },
-            EditOp::AddOverlay { content: text("Hướng dẫn nhanh", 48.0), start: secs(0.8), duration: secs(2.9), track_id: None, transition_in: tr(TransitionKind::Fade, 0.6), transition_out: tr(TransitionKind::Fade, 0.4), transform: at(0.6) },
+            EditOp::AddOverlay { content: text("Mochi Studio", 96.0), start: secs(0.3), duration: secs(3.4), track_id: None, transition_in: tr(TransitionKind::SlideUp, 0.6), transition_out: tr(TransitionKind::Fade, 0.4), transform: at(0.45), keyframes: None },
+            EditOp::AddOverlay { content: text("Hướng dẫn nhanh", 48.0), start: secs(0.8), duration: secs(2.9), track_id: None, transition_in: tr(TransitionKind::Fade, 0.6), transition_out: tr(TransitionKind::Fade, 0.4), transform: at(0.6), keyframes: None },
         ],
     };
     s.apply(&intro).map_err(|x| e(&x))?;

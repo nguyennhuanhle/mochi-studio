@@ -44,6 +44,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2b") await roundB(c);
   if (mode === "v2c") await roundC(c);
   if (mode === "v2d") await roundD(c);
+  if (mode === "v2e") await roundE(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -430,4 +431,55 @@ async function roundD({ navigate, outDir, snap, log, sleep }: Ctx) {
   }
   const s = await commands.settingsGet();
   await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)), brand: before.brand });
+}
+
+/**
+ * Lượt E: "Tìm thông tin nhạy cảm" trên project chữ tổng hợp (`mochi-cli phase7-e` tạo sẵn; model OCR ở
+ * MOCHI_TEST_MODELS_DIR) → duyệt → che → vùng che có keyframe → Ctrl+Z.
+ */
+async function roundE({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\/]ui-snap.*$/, "");
+  try {
+    const open = await commands.projectOpen(`${root}/phase7/ui/Redact.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(6000);
+    const view = async () => (await commands.projectView())!;
+    const n0 = (await view()).project.clips.length;
+    byText<HTMLButtonElement>(".editor-toolbar button", /che thông tin|redact/i)?.click();
+    await sleep(1200);
+    log.push(`E19 model: ${JSON.stringify(await commands.redactModel())}; nút tải hiện: ${!!byText(".redact button", /tải model|download model/i)}`);
+    await snap("main", "v2e-0-open");
+    const ta = document.querySelector<HTMLTextAreaElement>(".redact textarea");
+    if (ta) setInput(ta, "bánh mì");
+    await sleep(300);
+    byText<HTMLButtonElement>(".redact button", /^(tìm|find)$/i)?.click();
+    for (let i = 0; i < 240 && !document.querySelector(".redact .cut-list, .redact p.muted:not(.small)"); i++) await sleep(500);
+    await sleep(500);
+    const rows = [...document.querySelectorAll(".redact .cut-list li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    log.push(`E19 đề xuất (${rows.length}): ${rows.join(" | ")}`);
+    await snap("main", "v2e-1-review");
+    byText<HTMLButtonElement>(".dialog-actions button", /^(che|redact) \d/i)?.click();
+    await sleep(1500);
+    const v = await view();
+    const blurs = v.project.clips.filter((c) => c.content.type === "blur");
+    log.push(`E19 áp dụng: ${n0} → ${v.project.clips.length} clip; vùng làm mờ ${blurs.length}, có keyframe: ${blurs.filter((b) => (b.keyframes?.length ?? 0) > 1).map((b) => b.keyframes!.length).join(", ")}`);
+    await commands.playerSeek(Math.round(3 * T));
+    await sleep(1500);
+    const moving = blurs.find((b) => (b.keyframes?.length ?? 0) > 1);
+    if (moving) select(moving.id);
+    await sleep(800);
+    openSection(/chuyển động|motion/i)?.scrollIntoView();
+    await snap("main", "v2e-2-applied");
+    key("z", true);
+    await sleep(1200);
+    log.push(`E19 Ctrl+Z → ${(await view()).project.clips.length} clip`);
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2e error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\/]recordings[\/]/i.test(p)) });
 }

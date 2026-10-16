@@ -3,13 +3,15 @@ import { commands } from "../bindings";
 
 /** Số hộp thoại đang mở — preview native (HWND con) phải ẩn khi có hộp thoại đè lên. */
 let openDialogs = 0;
+/** Số thứ tự lệnh ẩn / hiện gửi sang Rust (lệnh có thể tới sai thứ tự — Rust bỏ lệnh cũ). */
+let seq = 0;
 
 /** Ẩn preview native trong lúc component này hiện (hộp thoại, bảng lệnh Ctrl+K…). */
 export function useHidePreview() {
   useEffect(() => {
-    if (openDialogs++ === 0) commands.previewSetVisible(false);
+    if (openDialogs++ === 0) commands.previewSetVisible(false, ++seq);
     return () => {
-      if (--openDialogs === 0) commands.previewSetVisible(true);
+      if (--openDialogs === 0) commands.previewSetVisible(true, ++seq);
     };
   }, []);
 }

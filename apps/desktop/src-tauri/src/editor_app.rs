@@ -28,6 +28,8 @@ pub struct EditorAppState {
     preview_hwnd: Mutex<Option<isize>>,
     /// UI đang có hộp thoại đè lên → preview native phải ẩn, kể cả khi HWND được tạo sau đó.
     preview_hidden: std::sync::atomic::AtomicBool,
+    /// Số thứ tự lệnh ẩn / hiện preview mới nhất đã áp.
+    preview_seq: std::sync::atomic::AtomicU32,
     gpu: Mutex<Option<GpuContext>>,
     /// S03: proxy đã sẵn sàng (media id → file) — chỉ preview dùng, xuất luôn đọc file gốc.
     proxies: Mutex<HashMap<String, PathBuf>>,
@@ -612,9 +614,14 @@ pub fn preview_resize(state: State<'_, EditorAppState>, rect: RectArg) {
 }
 
 /// Ẩn tạm preview native khi UI mở hộp thoại đè lên (HTML không vẽ được trên HWND con).
+/// `seq` tăng dần theo thứ tự UI gửi: lệnh IPC có thể tới sai thứ tự (mở / đóng hộp thoại liền nhau,
+/// StrictMode chạy effect hai lần) → bỏ lệnh cũ hơn lệnh đã áp.
 #[tauri::command]
 #[specta::specta]
-pub fn preview_set_visible(state: State<'_, EditorAppState>, visible: bool) {
+pub fn preview_set_visible(state: State<'_, EditorAppState>, visible: bool, seq: u32) {
+    if state.preview_seq.fetch_max(seq, std::sync::atomic::Ordering::SeqCst) > seq {
+        return;
+    }
     state.preview_hidden.store(!visible, std::sync::atomic::Ordering::SeqCst);
     if let Some(hwnd) = *state.preview_hwnd.lock().unwrap() {
         mochi_preview::host::win::set_visible(hwnd, visible);
