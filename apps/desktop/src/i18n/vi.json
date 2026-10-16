@@ -944,5 +944,35 @@
     "download": "Tải model",
     "downloadFailed": "Tải không được: {{detail}}",
     "modelMissing": "Chưa có model đọc chữ."
+  },
+  "smart": {
+    "title": "Webcam thông minh",
+    "hint": "Phân tích webcam, mic và con trỏ của bản quay (chạy trên máy, một lần), rồi bật từng tính năng.",
+    "analyze": "Phân tích",
+    "reanalyze": "Phân tích lại",
+    "progress": "Đang phân tích… {{pct}}%",
+    "frameFace": "Đóng khung theo mặt (webcam bám theo khuôn mặt)",
+    "noFace": "Không thấy khuôn mặt trong webcam — giữ khung thường.",
+    "hideSilent": "Tự ẩn webcam khi tôi im lặng",
+    "silenceSecs": "Im lặng lâu hơn",
+    "avoidCursor": "Né con trỏ (webcam đổi góc khi con trỏ đi vào)",
+    "summary": "{{speech}} đoạn có tiếng nói · {{avoid}} lần né con trỏ",
+    "needAnalyze": "Bấm \"Phân tích\" để các tùy chọn này có tác dụng."
+  },
+  "style": {
+    "title": "Dải kiểu ({{n}})",
+    "lane": "Kiểu",
+    "hint": "Đổi nền, khung, con trỏ cho một đoạn của bản quay mà không cắt clip; chuyển mượt ở hai đầu. Kéo khối trên làn \"Kiểu\" của timeline.",
+    "add": "Khối kiểu tại đầu phát",
+    "delete": "Xóa khối kiểu",
+    "transition": "Chuyển mượt",
+    "range": "{{a}}–{{b}} s trong bản quay",
+    "cursorOwn": "Cỡ con trỏ riêng",
+    "cursorHidden": "Ẩn con trỏ trong khối",
+    "kind_none": "Không khung",
+    "kind_color": "Màu",
+    "kind_gradient": "Gradient",
+    "kind_image": "Ảnh",
+    "kind_animated": "Gradient động"
   }
 }

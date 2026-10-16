@@ -630,6 +630,32 @@ pub struct RecordingFx {
     /// R12 (v2): nét vẽ lúc quay (dữ liệu riêng như con trỏ — sửa / xóa được, không đốt vào hình).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub strokes: Vec<Stroke>,
+    /// E27 (v2): dải kiểu — đổi nền / khung / con trỏ cho từng đoạn mà không cắt clip.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<StyleBlock>,
+}
+
+/// E27 (v2): một khối trên dải kiểu (thời gian trong media như zoom). Trong khối, nền + khung lấy từ
+/// `background`, cỡ / ẩn con trỏ theo khối; chuyển mượt `transition` giây ở hai đầu.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StyleBlock {
+    pub id: String,
+    pub start: Ticks,
+    pub end: Ticks,
+    pub background: BackgroundFx,
+    /// Cỡ con trỏ trong khối (50–300 %); None = như cả clip.
+    #[serde(default)]
+    pub cursor_size: Option<f64>,
+    #[serde(default)]
+    pub cursor_hidden: bool,
+    /// Thời gian chuyển (giây, 0–2) ở mỗi đầu khối.
+    #[serde(default = "style_transition")]
+    pub transition: f64,
+}
+
+fn style_transition() -> f64 {
+    0.4
 }
 
 /// R12 (v2): một nét vẽ lên màn hình lúc quay. Tọa độ chuẩn hóa 0–1 theo khung bản quay; thời gian trong
@@ -784,6 +810,34 @@ impl RecordingFx {
         c.hidden_ranges.retain(|r| r.end > r.start);
         c.zoom_scale = clampf(c.zoom_scale, 30.0, 100.0);
         hex(&mut c.border_color, &d.camera.border_color);
+        let smart = &mut self.camera.smart;
+        smart.silence_secs = clampf(smart.silence_secs, 1.0, 60.0);
+        for p in &mut smart.framing {
+            p.x = p.x.clamp(0.0, 1.0);
+            p.y = p.y.clamp(0.0, 1.0);
+            p.size = p.size.clamp(0.2, 1.0);
+        }
+        // E27: khối kiểu — theo thứ tự, không chồng nhau, giá trị như nền của clip.
+        self.styles.retain(|s| s.end > s.start);
+        self.styles.sort_by_key(|s| s.start);
+        let mut prev_end = Ticks(i64::MIN);
+        for s in &mut self.styles {
+            if s.start < prev_end {
+                s.start = prev_end;
+            }
+            prev_end = s.end.max(s.start);
+            s.transition = clampf(s.transition, 0.0, 2.0);
+            s.cursor_size = s.cursor_size.map(|v| clampf(v, 50.0, 300.0));
+            let b = &mut s.background;
+            b.angle %= 360;
+            b.padding = clampf(b.padding, 0.0, 40.0);
+            b.rounding = clampf(b.rounding, 0.0, 100.0);
+            b.shadow = clampf(b.shadow, 0.0, 100.0);
+            b.animated_preset = b.animated_preset.min(ANIMATED_PRESETS - 1);
+            hex(&mut b.color, &d.background.color);
+            hex(&mut b.color2, &d.background.color2);
+        }
+        self.styles.retain(|s| s.end > s.start);
         for z in &mut self.zoom.segments {
             z.amount = clampf(z.amount, 1.0, 5.0);
             if let ZoomTarget::Fixed { x, y } = &mut z.target {
@@ -813,6 +867,7 @@ impl Default for RecordingFx {
             zoom: ZoomFx::default(),
             keys: KeysFx::default(),
             strokes: vec![],
+            styles: vec![],
         }
     }
 }
@@ -1080,6 +1135,72 @@ pub struct CameraFx {
     /// E20 (v2): cỡ webcam khi màn hình đang zoom, % cỡ thường (30–100; 100 = không thu nhỏ).
     /// Mặc định 70 = hành vi sẵn có của renderer Cap từ trước v2.
     pub zoom_scale: f64,
+    /// E24 (v2): webcam thông minh.
+    #[serde(default)]
+    pub smart: SmartCamera,
+}
+
+/// E24 (v2): webcam thông minh — dữ liệu phân tích lưu kèm (khung theo mặt, đoạn im lặng, đoạn né con
+/// trỏ; thời gian trong media), bật / tắt từng phần không phải phân tích lại.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SmartCamera {
+    /// Cắt webcam bám theo khuôn mặt.
+    pub frame_face: bool,
+    /// (giây trong media, tâm x, tâm y, cỡ 0,35–1 theo cạnh ngắn) — đã làm mượt.
+    pub framing: Vec<FramePoint>,
+    /// Tự ẩn webcam khi im lặng lâu hơn `silence_secs`.
+    pub hide_when_silent: bool,
+    pub silence_secs: f64,
+    /// Các đoạn có tiếng nói trên mic (để tính đoạn im lặng theo `silence_secs`).
+    pub speech: Vec<TimeRange>,
+    /// Webcam đổi góc khi con trỏ đi vào vùng của nó.
+    pub avoid_cursor: bool,
+    /// Đoạn đổi góc (đã tính sẵn từ con trỏ).
+    pub avoid: Vec<CornerRange>,
+    /// Đã phân tích (khung mặt / tiếng / con trỏ) chưa.
+    pub analyzed: bool,
+}
+
+impl Default for SmartCamera {
+    fn default() -> Self {
+        Self { frame_face: false, framing: vec![], hide_when_silent: false, silence_secs: 5.0, speech: vec![], avoid_cursor: false, avoid: vec![], analyzed: false }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FramePoint {
+    pub t: f64,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CornerRange {
+    pub start: Ticks,
+    pub end: Ticks,
+    pub corner: Corner,
+}
+
+impl SmartCamera {
+    /// E24: các đoạn im lặng ≥ `silence_secs` (thời gian trong media) trong [0, total).
+    pub fn silent_ranges(&self, total: Ticks) -> Vec<TimeRange> {
+        let min = Ticks::from_secs(self.silence_secs.clamp(1.0, 60.0));
+        let mut out = vec![];
+        let mut at = Ticks::ZERO;
+        let mut speech = self.speech.clone();
+        speech.sort_by_key(|r| r.start);
+        for r in speech.iter().chain(std::iter::once(&TimeRange { start: total, end: total })) {
+            if r.start - at >= min {
+                out.push(TimeRange { start: at, end: r.start });
+            }
+            at = at.max(r.end);
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -1134,6 +1255,7 @@ impl Default for CameraFx {
             background: CameraBackground::Keep,
             chroma: ChromaKey::default(),
             zoom_scale: 70.0,
+            smart: SmartCamera::default(),
         }
     }
 }

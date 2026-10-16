@@ -2662,6 +2662,10 @@ pub struct ProjectConfiguration {
     /// durations from `fade_duration`.
     #[serde(default)]
     pub text_anim_version: u32,
+    /// [MOCHI] E24: khung cắt webcam bám theo mặt — các điểm [giây timeline, tâm x, tâm y, cỡ] (tâm 0–1
+    /// theo khung webcam, cỡ = phần khung cắt gốc giữ lại 0,2–1), nội suy tuyến tính. Rỗng = như Cap.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mochi_camera_framing: Vec<[f32; 4]>,
 }
 
 pub const TEXT_SIZE_VERSION: u32 = 1;
@@ -2699,6 +2703,7 @@ impl Default for ProjectConfiguration {
             color_correction: Default::default(),
             text_size_version: TEXT_SIZE_VERSION,
             text_anim_version: TEXT_ANIM_VERSION,
+            mochi_camera_framing: Vec::new(), // [MOCHI]
         }
     }
 }

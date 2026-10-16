@@ -944,5 +944,35 @@
     "download": "Download model",
     "downloadFailed": "Download failed: {{detail}}",
     "modelMissing": "The text-reading model is not installed."
+  },
+  "smart": {
+    "title": "Smart webcam",
+    "hint": "Analyse the recording's webcam, mic and cursor (on your computer, once), then turn each feature on.",
+    "analyze": "Analyse",
+    "reanalyze": "Analyse again",
+    "progress": "Analysing… {{pct}}%",
+    "frameFace": "Frame my face (webcam follows the face)",
+    "noFace": "No face found in the webcam — keeping the normal frame.",
+    "hideSilent": "Hide the webcam while I am silent",
+    "silenceSecs": "Silent for longer than",
+    "avoidCursor": "Avoid the cursor (webcam moves corner when the cursor comes in)",
+    "summary": "{{speech}} speech parts · moves out of the way {{avoid}} times",
+    "needAnalyze": "Press \"Analyse\" for these options to take effect."
+  },
+  "style": {
+    "title": "Style track ({{n}})",
+    "lane": "Style",
+    "hint": "Change background, frame and cursor for part of the recording without cutting the clip; smooth transitions at both ends. Drag blocks on the \"Style\" lane of the timeline.",
+    "add": "Style block at playhead",
+    "delete": "Delete style block",
+    "transition": "Transition",
+    "range": "{{a}}–{{b}} s in the recording",
+    "cursorOwn": "Own cursor size",
+    "cursorHidden": "Hide cursor in this block",
+    "kind_none": "No frame",
+    "kind_color": "Colour",
+    "kind_gradient": "Gradient",
+    "kind_image": "Image",
+    "kind_animated": "Animated gradient"
   }
 }

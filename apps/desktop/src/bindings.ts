@@ -726,6 +726,19 @@ async redactSuggest(options: RedactOptions) : Promise<Result<RedactTrack[], stri
 }
 },
 /**
+ * E24 (v2): phân tích webcam thông minh cho một clip bản quay (khung theo mặt, tiếng nói trên mic, đoạn né
+ * con trỏ). Trả về `SmartCamera` đã điền dữ liệu (giữ các ô bật / tắt hiện tại) — UI ghi vào clip bằng
+ * `setRecordingFx`. Tiến độ qua `AnalysisProgress` "camera"; đang quay → chờ; hủy bằng `analysis_cancel`.
+ */
+async smartCameraAnalyze(clipId: string) : Promise<Result<SmartCamera, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("smart_camera_analyze", { clipId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * R12 / R14 bị khóa trên máy này không — kèm build để UI giải thích.
  */
 async captureExclusionSupported() : Promise<boolean> {
@@ -1117,7 +1130,11 @@ chroma: ChromaKey;
  * E20 (v2): cỡ webcam khi màn hình đang zoom, % cỡ thường (30–100; 100 = không thu nhỏ).
  * Mặc định 70 = hành vi sẵn có của renderer Cap từ trước v2.
  */
-zoomScale: number }
+zoomScale: number; 
+/**
+ * E24 (v2): webcam thông minh.
+ */
+smart?: SmartCamera }
 export type CameraInfo = { id: string; name: string }
 export type CameraLayout = "pip" | "cameraOnly" | "split" | "floating"
 export type CameraShape = "rounded" | "circle" | 
@@ -1291,6 +1308,7 @@ reason: string | null;
  */
 working: string[] }
 export type Corner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight"
+export type CornerRange = { start: Ticks; end: Ticks; corner: Corner }
 /**
  * E06: con trỏ (vẽ lại từ dữ liệu con trỏ, không dính trong hình).
  */
@@ -1640,6 +1658,7 @@ tooShort: boolean;
  * R16 (v2): bản quay bổ sung vào project đang mở (không phải project mới).
  */
 intoProject: boolean }
+export type FramePoint = { t: number; x: number; y: number; size: number }
 export type FxPreset = { name: string; fx: RecordingFx }
 /**
  * Kết quả kiểm GPU lúc khởi động.
@@ -2007,7 +2026,11 @@ keys: KeysFx;
 /**
  * R12 (v2): nét vẽ lúc quay (dữ liệu riêng như con trỏ — sửa / xóa được, không đốt vào hình).
  */
-strokes: Stroke[] }
+strokes: Stroke[]; 
+/**
+ * E27 (v2): dải kiểu — đổi nền / khung / con trỏ cho từng đoạn mà không cắt clip.
+ */
+styles: StyleBlock[] }
 /**
  * Bản quay của Mochi (layout Cap) trong `recordings/<id>/`.
  */
@@ -2131,6 +2154,39 @@ missedSchedule: MissedSchedule | null;
 teleprompter: TeleprompterSettings }
 export type ShapeKind = "rectangle" | "ellipse" | "arrow" | "line"
 /**
+ * E24 (v2): webcam thông minh — dữ liệu phân tích lưu kèm (khung theo mặt, đoạn im lặng, đoạn né con
+ * trỏ; thời gian trong media), bật / tắt từng phần không phải phân tích lại.
+ */
+export type SmartCamera = { 
+/**
+ * Cắt webcam bám theo khuôn mặt.
+ */
+frameFace: boolean; 
+/**
+ * (giây trong media, tâm x, tâm y, cỡ 0,35–1 theo cạnh ngắn) — đã làm mượt.
+ */
+framing: FramePoint[]; 
+/**
+ * Tự ẩn webcam khi im lặng lâu hơn `silence_secs`.
+ */
+hideWhenSilent: boolean; silenceSecs: number; 
+/**
+ * Các đoạn có tiếng nói trên mic (để tính đoạn im lặng theo `silence_secs`).
+ */
+speech: TimeRange[]; 
+/**
+ * Webcam đổi góc khi con trỏ đi vào vùng của nó.
+ */
+avoidCursor: boolean; 
+/**
+ * Đoạn đổi góc (đã tính sẵn từ con trỏ).
+ */
+avoid: CornerRange[]; 
+/**
+ * Đã phân tích (khung mặt / tiếng / con trỏ) chưa.
+ */
+analyzed: boolean }
+/**
  * R12 (v2): một nét vẽ lên màn hình lúc quay. Tọa độ chuẩn hóa 0–1 theo khung bản quay; thời gian trong
  * media (các segment nối liền).
  */
@@ -2185,6 +2241,19 @@ export type StrokePoint = { x: number; y: number;
  */
 t: Ticks }
 export type StrokeTool = "pen" | "highlighter" | "arrow" | "rectangle"
+/**
+ * E27 (v2): một khối trên dải kiểu (thời gian trong media như zoom). Trong khối, nền + khung lấy từ
+ * `background`, cỡ / ẩn con trỏ theo khối; chuyển mượt `transition` giây ở hai đầu.
+ */
+export type StyleBlock = { id: string; start: Ticks; end: Ticks; background: BackgroundFx; 
+/**
+ * Cỡ con trỏ trong khối (50–300 %); None = như cả clip.
+ */
+cursorSize?: number | null; cursorHidden?: boolean; 
+/**
+ * Thời gian chuyển (giây, 0–2) ở mỗi đầu khối.
+ */
+transition?: number }
 /**
  * Một đề xuất cắt / tăng tốc trên timeline.
  */

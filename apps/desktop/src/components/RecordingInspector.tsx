@@ -19,6 +19,7 @@ import { formatTimecode, secs, ticks, TICKS_PER_SECOND } from "../lib/editor";
 import { Check, ColorField, Section, Select, Slider } from "./controls";
 import HighlightControls from "./HighlightControls";
 import PresetBar from "./PresetBar";
+import { SmartCameraSection, StyleSection } from "./SmartFx";
 
 function cornerCenter(c: "topLeft" | "topRight" | "bottomLeft" | "bottomRight") {
   return { x: c.endsWith("Left") ? 0.15 : 0.85, y: c.startsWith("top") ? 0.15 : 0.85 };
@@ -43,10 +44,10 @@ function SecsInput(props: { value: number; onCommit: (v: number) => void }) {
   );
 }
 
-/** E05–E08: hiệu ứng của clip bản quay (nền, con trỏ, webcam, zoom). */
 /** E21 (v2): tên các mẫu gradient động (theo thứ tự danh mục của Cap). */
 const ANIMATED_PRESETS = ["Golden Hour", "Cool Candy", "Sherbet", "Good Energy", "Rain Light", "Blush Aqua", "Blossom", "Moonlit", "Deep Reef", "Ultraviolet", "Nightfall Bloom", "Ember Bloom"];
 
+/** E05–E08: hiệu ứng của clip bản quay (nền, con trỏ, webcam, zoom). */
 export default function RecordingInspector(props: {
   clip: Clip;
   fx: RecordingFx;
@@ -463,6 +464,9 @@ export default function RecordingInspector(props: {
         )}
       </Section>
 
+      {/* E24 (v2): webcam thông minh — chỉ khi bản quay có webcam. */}
+      {hasCamera && <SmartCameraSection clip={clip} fx={fx} set={set} />}
+
       <Section title={t("polish.zoom")}>
         {fx.zoom.autoError && (
           // R08: lúc dừng quay không tạo được zoom tự động → báo rõ, cho thử lại.
@@ -516,6 +520,8 @@ export default function RecordingInspector(props: {
         <span className="muted small">{t("polish.zoomCount", { n: fx.zoom.segments.length })}</span>
         {zoom && <ZoomEditor clip={clip} zoom={zoom} apply={props.apply} onDeleted={() => props.onSelectZoom(null)} />}
       </Section>
+      {/* E27 (v2): dải kiểu. Khối chọn trên làn "Kiểu" của timeline (dùng chung lựa chọn với zoom). */}
+      <StyleSection clip={clip} fx={fx} mediaAtPlayhead={mediaAtPlayhead} selected={props.selectedZoom} onSelect={props.onSelectZoom} set={set} />
       {props.otherRecordings > 0 && (
         <button onClick={() => props.apply({ op: "applyRecordingFxToAll", clipId: clip.id })} title={t("polish.applyAllHint")}>
           {t("polish.applyAll", { n: props.otherRecordings })}

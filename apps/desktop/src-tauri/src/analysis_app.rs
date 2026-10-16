@@ -250,3 +250,40 @@ pub async fn redact_suggest(app: AppHandle, options: RedactOptions) -> Result<Ve
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// E24 (v2): phân tích webcam thông minh cho một clip bản quay (khung theo mặt, tiếng nói trên mic, đoạn né
+/// con trỏ). Trả về `SmartCamera` đã điền dữ liệu (giữ các ô bật / tắt hiện tại) — UI ghi vào clip bằng
+/// `setRecordingFx`. Tiến độ qua `AnalysisProgress` "camera"; đang quay → chờ; hủy bằng `analysis_cancel`.
+#[tauri::command]
+#[specta::specta]
+pub async fn smart_camera_analyze(app: AppHandle, clip_id: String) -> Result<mochi_project::SmartCamera, String> {
+    let state = app.state::<EditorAppState>();
+    let (dir, camera) = state
+        .with_session(|s| {
+            let c = s.project().clips.iter().find(|c| c.id == clip_id)?;
+            let mochi_project::ClipContent::Recording { fx } = &c.content else { return None };
+            Some((s.media_path(c.media_id.as_deref()?)?, fx.camera.clone()))
+        })
+        .flatten()
+        .ok_or("không thấy clip bản quay")?;
+    CANCEL.store(false, Ordering::Relaxed);
+    let hold = crate::captions_app::recording_flag();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let d = mochi_analysis::smart_camera::analyze(&dir, camera.corner, camera.size, &CANCEL, &hold, |p| {
+            let _ = AnalysisProgress { stage: "camera".into(), pct: p }.emit(&handle);
+        })
+        .map_err(|e| if CANCEL.load(Ordering::Relaxed) { "cancelled".to_string() } else { format!("{e:#}") })?;
+        tracing::info!("E24: mặt {}/{} mẫu, {} đoạn nói, {} đoạn né con trỏ", d.faces_seen.0, d.faces_seen.1, d.speech.len(), d.avoid.len());
+        let t = |s: f64| Ticks::from_secs(s);
+        Ok(mochi_project::SmartCamera {
+            framing: d.framing.iter().map(|&(t, x, y, size)| mochi_project::FramePoint { t, x, y, size }).collect(),
+            speech: d.speech.iter().map(|&(a, b)| mochi_project::TimeRange { start: t(a), end: t(b) }).collect(),
+            avoid: d.avoid.iter().map(|&(a, b, corner)| mochi_project::CornerRange { start: t(a), end: t(b), corner }).collect(),
+            analyzed: true,
+            ..camera.smart
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

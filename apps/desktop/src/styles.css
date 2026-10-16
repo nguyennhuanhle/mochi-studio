@@ -376,3 +376,8 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 /* E21 (v2): thương hiệu cho video */
 .brandkit section { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .music-list li { gap: 8px; padding: 3px 0; }
+
+/* E27 (v2): dải kiểu */
+.tl-style { background: #4f8fc455; border-color: #4f8fc4; }
+.tl-style.selected { background: #4f8fc4aa; }
+.style-editor { border-top: 1px solid var(--border); padding-top: 6px; }

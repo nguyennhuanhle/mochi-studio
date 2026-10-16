@@ -120,6 +120,7 @@ fn specta_builder() -> tauri_specta::Builder {
             analysis_app::redact_model,
             analysis_app::redact_download_model,
             analysis_app::redact_suggest,
+            analysis_app::smart_camera_analyze,
             capture_exclude::capture_exclusion_supported,
             teleprompter_app::teleprompter_open,
             teleprompter_app::teleprompter_get,

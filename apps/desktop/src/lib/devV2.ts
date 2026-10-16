@@ -45,6 +45,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2c") await roundC(c);
   if (mode === "v2d") await roundD(c);
   if (mode === "v2e") await roundE(c);
+  if (mode === "v2g") await roundG(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -479,6 +480,68 @@ async function roundE({ navigate, outDir, snap, log, sleep }: Ctx) {
     await sleep(800);
   } catch (e) {
     log.push(`v2e error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\/]recordings[\/]/i.test(p)) });
+}
+
+/** Lượt G: dải kiểu + webcam thông minh trên bản quay tổng hợp (`mochi-cli phase7-g` tạo sẵn). */
+async function roundG({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\/]ui-snap.*$/, "");
+  try {
+    const open = await commands.projectOpen(`${root}/phase7/ui/Style.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(6000);
+    const view = async () => (await commands.projectView())!;
+    const rec = async () => (await view()).project.clips.find((x) => x.content.type === "recording")!;
+    select((await rec()).id);
+    await sleep(800);
+    await commands.playerSeek(Math.round(2 * T));
+    await sleep(500);
+    const styleSec = openSection(/dải kiểu|style track/i);
+    byText<HTMLButtonElement>(".inspector button", /khối kiểu tại đầu phát|style block at playhead/i)?.click();
+    await sleep(1200);
+    const c1 = await rec();
+    const st = c1.content.type === "recording" ? c1.content.fx!.styles ?? [] : [];
+    log.push(`E27 thêm khối: ${st.length} khối ${st.map((s) => `${(s.start / T).toFixed(1)}–${(s.end / T).toFixed(1)} ${s.background.kind}`).join(", ")}; làn Kiểu: ${document.querySelectorAll(".tl-style").length} khối`);
+    log.push(`E27 đổi kiểu nền → màu: ${choose(/kiểu nền|background type/i, "color", styleSec ?? document)}`);
+    await sleep(1000);
+    const c2 = await rec();
+    log.push(`E27 sau khi đổi: ${c2.content.type === "recording" ? c2.content.fx!.styles?.[0]?.background.kind : "?"}`);
+    await commands.playerSeek(Math.round(3.5 * T));
+    await sleep(1500);
+    styleSec?.scrollIntoView();
+    await snap("main", "v2g-1-style");
+
+    const smart = openSection(/webcam thông minh|smart webcam/i);
+    byText<HTMLButtonElement>(".inspector button", /^(phân tích|phân tích lại|analyse|analyse again)$/i)?.click();
+    await sleep(500);
+    // Chờ phân tích xong: nút hết bận + không còn dòng tiến độ.
+    for (let i = 0; i < 240; i++) {
+      await sleep(500);
+      const btn = byText<HTMLButtonElement>(".inspector button", /^(phân tích|phân tích lại|analyse|analyse again)$/i);
+      if (btn && !btn.disabled && !byText(".inspector span", /đang phân tích|analysing/i)) break;
+    }
+    await sleep(1000);
+    const on = (rx: RegExp) => {
+      const c = checkbox(rx);
+      if (c && !c.checked) c.click();
+    };
+    on(/đóng khung theo mặt|frame my face/i);
+    await sleep(800);
+    on(/né con trỏ|avoid the cursor/i);
+    await sleep(800);
+    const c3 = await rec();
+    const sm = c3.content.type === "recording" ? c3.content.fx!.camera.smart : undefined;
+    log.push(`E24 phân tích: analyzed=${sm?.analyzed}, khung mặt ${sm?.framing.length} điểm, nói ${sm?.speech.length}, né ${sm?.avoid.length}; bật: frameFace=${sm?.frameFace}, avoidCursor=${sm?.avoidCursor}; báo không thấy mặt: ${!!byText(".inspector p", /không thấy khuôn mặt|no face found/i)}`);
+    smart?.scrollIntoView();
+    await snap("main", "v2g-2-smart");
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2g error: ${String(e)}`);
   }
   const s = await commands.settingsGet();
   await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\/]recordings[\/]/i.test(p)) });

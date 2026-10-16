@@ -2488,6 +2488,27 @@ fn snap_bounds_to_output_pixels(bounds: [f32; 4], output_size: [f32; 2]) -> [f32
     [x0, y0, x1, y1]
 }
 
+/// [MOCHI] E24: khung cắt webcam bám mặt tại `t` (nội suy các điểm [t, x, y, cỡ]).
+fn mochi_face_crop(points: &[[f32; 4]], t: f32, base: [f32; 4], frame_size: [f32; 2]) -> [f32; 4] {
+    let Some(first) = points.first() else {
+        return base;
+    };
+    let p = if t <= first[0] {
+        *first
+    } else if let Some(i) = points.iter().position(|p| p[0] > t) {
+        let (a, b) = (points[i - 1], points[i]);
+        let u = ((t - a[0]) / (b[0] - a[0]).max(1e-6)).clamp(0.0, 1.0);
+        [t, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u]
+    } else {
+        *points.last().unwrap()
+    };
+    let size = p[3].clamp(0.2, 1.0);
+    let (w, h) = ((base[2] - base[0]) * size, (base[3] - base[1]) * size);
+    let cx = (p[1] * frame_size[0]).clamp(w / 2.0, frame_size[0] - w / 2.0);
+    let cy = (p[2] * frame_size[1]).clamp(h / 2.0, frame_size[1] - h / 2.0);
+    [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
+}
+
 fn inset_crop_bounds(bounds: [f32; 4], frame_size: [f32; 2], inset: f32) -> [f32; 4] {
     let max_x = frame_size[0].max(1.0);
     let max_y = frame_size[1].max(1.0);
@@ -4557,6 +4578,8 @@ impl ProjectUniforms {
                         }
                     }
                 };
+                // [MOCHI] E24: thu khung cắt quanh khuôn mặt (giữ tỉ lệ khung cắt gốc).
+                let crop_bounds = mochi_face_crop(&project.mochi_camera_framing, frame_time, crop_bounds, frame_size);
 
                 // Morph the camera from its PiP overlay toward its split-screen
                 // half by the split factor. The crop is re-derived from the

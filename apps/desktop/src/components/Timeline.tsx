@@ -159,6 +159,42 @@ export default function Timeline(props: {
     window.addEventListener("mouseup", up);
   }
 
+  /** E27 (v2): kéo khối kiểu (dời / đổi mép) — lưu theo thời gian trong media như zoom. */
+  function dragStyle(e: ReactMouseEvent, clip: Clip, styleId: string, kind: "move" | "start" | "end") {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    props.onSelect(clip.id);
+    props.onSelectZoom(clip.id, styleId);
+    if (clip.content.type !== "recording" || !clip.content.fx) return;
+    const fx = clip.content.fx;
+    const s = (fx.styles ?? []).find((x) => x.id === styleId);
+    if (!s) return;
+    const x0 = e.clientX;
+    const el = e.currentTarget as HTMLElement;
+    const block = kind === "move" ? el : (el.parentElement as HTMLElement);
+    const left0 = block.offsetLeft;
+    const width0 = block.offsetWidth;
+    let dx = 0;
+    const move = (ev: MouseEvent) => {
+      dx = ev.clientX - x0;
+      if (kind === "move") block.style.left = `${left0 + dx}px`;
+      else if (kind === "start") {
+        block.style.left = `${left0 + dx}px`;
+        block.style.width = `${Math.max(4, width0 - dx)}px`;
+      } else block.style.width = `${Math.max(4, width0 + dx)}px`;
+    };
+    const up = async () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (Math.abs(dx) < 2) return;
+      const dMedia = Math.round(ticks(dx / pxPerSec) * clip.speed);
+      const next = { ...s, start: kind === "end" ? s.start : Math.max(0, s.start + dMedia), end: kind === "start" ? s.end : s.end + dMedia };
+      await props.apply({ op: "setRecordingFx", clipId: clip.id, fx: { ...fx, styles: (fx.styles ?? []).map((x) => (x.id === styleId ? next : x)) } });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
   /** E05: kéo khối zoom (dời / đổi mép). Zoom lưu theo thời gian trong media của clip. */
   function dragZoom(e: ReactMouseEvent, clip: Clip, zoomId: string, kind: "move" | "start" | "end") {
     e.stopPropagation();
@@ -405,6 +441,38 @@ export default function Timeline(props: {
                               <span className="tl-zoom-label">{z.amount.toFixed(1)}×</span>
                               <span className="tl-handle start" onMouseDown={(e) => dragZoom(e, c, z.id, "start")} />
                               <span className="tl-handle end" onMouseDown={(e) => dragZoom(e, c, z.id, "end")} />
+                            </div>
+                          );
+                        })
+                      : [],
+                  )}
+                </div>
+              </div>
+            )}
+            {track.kind === "video" && recClips.some((c) => c.content.type === "recording" && (c.content.fx?.styles?.length ?? 0) > 0) && (
+              // E27 (v2): dải kiểu — khối đổi nền / khung / con trỏ cho một đoạn.
+              <div className="tl-row tl-zoom-row tl-style-row" style={{ height: ZOOM_ROW_H }}>
+                <div className="tl-header tl-zoom-header" style={{ width: HEADER_W }}>
+                  🎨 {t("style.lane")}
+                </div>
+                <div className="tl-lane tl-zoom-lane" style={{ width: contentW }}>
+                  {recClips.flatMap((c) =>
+                    c.content.type === "recording" && c.content.fx && c.hold == null
+                      ? (c.content.fx.styles ?? []).map((s) => {
+                          const a = Math.max(c.start + (s.start - c.sourceIn) / c.speed, c.start);
+                          const b = Math.min(c.start + (s.end - c.sourceIn) / c.speed, clipEnd(c));
+                          if (b <= a) return null;
+                          return (
+                            <div
+                              key={s.id}
+                              className={props.selectedZoom === s.id ? "tl-zoom tl-style selected" : "tl-zoom tl-style"}
+                              style={{ left: x(a), width: Math.max(4, x(b) - x(a)) }}
+                              onMouseDown={(e) => dragStyle(e, c, s.id, "move")}
+                              title={t(`style.kind_${s.background.kind}`)}
+                            >
+                              <span className="tl-zoom-label">{t(`style.kind_${s.background.kind}`)}</span>
+                              <span className="tl-handle start" onMouseDown={(e) => dragStyle(e, c, s.id, "start")} />
+                              <span className="tl-handle end" onMouseDown={(e) => dragStyle(e, c, s.id, "end")} />
                             </div>
                           );
                         })

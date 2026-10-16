@@ -9,9 +9,11 @@
 
 pub mod activity;
 pub mod align;
+pub mod face;
 pub mod fillers;
 pub mod ocr;
 pub mod redact;
+pub mod smart_camera;
 pub mod vad;
 pub mod voice;
 
