@@ -922,9 +922,9 @@ async function patch2aSnapshot(
 
     // ---- R04: phím bị app khác giữ → gợi ý; phím trùng / sai → từ chối ----
     log.push(`R04 đăng ký lại: ${JSON.stringify(await commands.hotkeysApply())}`);
-    const dup = await commands.hotkeysSet({ recordPause: "F10", stop: "F10", cancel: "Shift+F10", draw: "Ctrl+Shift+D" });
+    const dup = await commands.hotkeysSet({ recordPause: "F10", stop: "F10", cancel: "Shift+F10", draw: "Ctrl+Shift+D", screenshot: "Ctrl+Shift+F8" });
     log.push(`R04 hai thao tác cùng F10: ${dup.status === "error" ? `từ chối (${dup.error})` : "ĐÃ LƯU (sai)"}`);
-    const bad = await commands.hotkeysSet({ recordPause: "Ctrl+Banana", stop: "F10", cancel: "Shift+F10", draw: "Ctrl+Shift+D" });
+    const bad = await commands.hotkeysSet({ recordPause: "Ctrl+Banana", stop: "F10", cancel: "Shift+F10", draw: "Ctrl+Shift+D", screenshot: "Ctrl+Shift+F8" });
     log.push(`R04 phím sai cú pháp: ${bad.status === "error" ? `từ chối (${bad.error})` : "ĐÃ LƯU (sai)"}`);
     log.push(`R04 settings sau 2 lần từ chối: ${JSON.stringify((await commands.settingsGet()).hotkeys)}`);
     navigate("/");

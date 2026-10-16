@@ -13,6 +13,8 @@ import RecorderBar from "./routes/RecorderBar";
 import RegionPicker from "./routes/RegionPicker";
 import Teleprompter from "./routes/Teleprompter";
 import Draw from "./routes/Draw";
+import Snip, { ScrollBar } from "./routes/Snip";
+import Annotate from "./routes/Annotate";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -24,11 +26,14 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <Route path="/region-picker" element={<RegionPicker />} />
         <Route path="/teleprompter" element={<Teleprompter />} />
         <Route path="/draw" element={<Draw />} />
+        <Route path="/snip" element={<Snip />} />
+        <Route path="/scroll-bar" element={<ScrollBar />} />
         {/* Cửa sổ chính */}
         <Route path="/" element={<MainShell><Home /></MainShell>} />
         <Route path="/record" element={<MainShell><Record /></MainShell>} />
         <Route path="/recorded" element={<MainShell><Recorded /></MainShell>} />
         <Route path="/editor" element={<MainShell><Editor /></MainShell>} />
+        <Route path="/annotate" element={<MainShell><Annotate /></MainShell>} />
       </Routes>
     </HashRouter>
   </React.StrictMode>,

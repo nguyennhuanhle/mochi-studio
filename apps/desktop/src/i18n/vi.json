@@ -484,7 +484,8 @@
     "hint": "Bấm vào ô rồi bấm tổ hợp phím mới. Phím chữ / số phải đi kèm Ctrl, Alt hoặc Shift.",
     "duplicate": "{{key}} đang được gán cho hai thao tác.",
     "invalid": "Phím {{key}} không hợp lệ.",
-    "draw": "Bật / tắt bút vẽ khi quay"
+    "draw": "Bật / tắt bút vẽ khi quay",
+    "screenshot": "Chụp ảnh màn hình"
   },
   "backups": {
     "none": "Chưa có bản sao lưu nào.",
@@ -974,5 +975,51 @@
     "kind_gradient": "Gradient",
     "kind_image": "Ảnh",
     "kind_animated": "Gradient động"
+  },
+  "snip": {
+    "home": "Chụp màn hình",
+    "homeHint": "Chụp vùng / cửa sổ / cả màn hình, rồi chú thích. Phím tắt: {{key}}",
+    "hint": "Kéo để chọn vùng · bấm vào một cửa sổ · Enter = cả màn hình · Esc = hủy",
+    "capture": "Chụp",
+    "scroll": "Chụp cuộn",
+    "scrollHint": "Tự cuộn cửa sổ dưới vùng này và ghép thành một ảnh dài. Đừng di chuột trong lúc chụp.",
+    "scrollRecording": "Không chụp cuộn được khi đang quay video (thao tác cuộn sẽ lọt vào bản quay).",
+    "scrolling": "Đang chụp cuộn… {{px}} px",
+    "stop": "Dừng (Esc)",
+    "note_end": "Chụp cuộn: đã tới cuối trang.",
+    "note_stopped": "Chụp cuộn: đã dừng — giữ phần đã ghép.",
+    "note_noMatch": "Chụp cuộn: không tìm được chỗ nối giữa hai lần chụp — đã dừng và giữ phần đã ghép.",
+    "note_blocked": "Chụp cuộn: cửa sổ này không cuộn được (có thể đang chạy quyền admin hoặc không có nội dung cuộn) — chỉ có ảnh đầu.",
+    "note_limit": "Chụp cuộn: đã tới giới hạn chiều dài ảnh."
+  },
+  "annot": {
+    "openImage": "Chú thích ảnh…",
+    "defaultText": "Chữ",
+    "width": "Nét",
+    "savePng": "Lưu PNG",
+    "saveJpg": "Lưu JPG",
+    "copy": "Copy",
+    "addToProject": "Thêm vào project",
+    "saved": "Đã lưu {{name}} (ảnh gốc giữ nguyên; chú thích sửa lại được).",
+    "saveFailed": "Không lưu được: {{detail}}",
+    "copied": "Đã copy ảnh — dán được vào chat, tài liệu, Explorer.",
+    "copyFailed": "Không copy được: {{detail}} (ảnh vẫn đã lưu ra file)",
+    "addedToProject": "Đã thêm ảnh vào media của project.",
+    "clearCrop": "Bỏ cắt",
+    "delete": "Xóa",
+    "editText": "Sửa chữ",
+    "enterToApply": "Enter để áp dụng, Esc để thôi",
+    "hint": "Chọn công cụ rồi kéo trên ảnh. ↖ để chọn / kéo / xóa (Delete). Ctrl+Z / Ctrl+Y hoàn tác / làm lại.",
+    "tool_select": "Chọn / di chuyển",
+    "tool_arrow": "Mũi tên",
+    "tool_line": "Đường kẻ",
+    "tool_rect": "Khung",
+    "tool_ellipse": "Hình tròn",
+    "tool_text": "Chữ",
+    "tool_callout": "Callout",
+    "tool_step": "Đánh số bước",
+    "tool_blur": "Làm mờ",
+    "tool_pixelate": "Khảm (pixelate)",
+    "tool_crop": "Cắt ảnh"
   }
 }

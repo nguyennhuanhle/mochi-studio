@@ -381,3 +381,27 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 .tl-style { background: #4f8fc455; border-color: #4f8fc4; }
 .tl-style.selected { background: #4f8fc4aa; }
 .style-editor { border-top: 1px solid var(--border); padding-top: 6px; }
+
+/* C01 / C02 (v2): chọn vùng chụp trên ảnh đóng băng */
+.snip { position: fixed; inset: 0; background-size: 100% 100%; cursor: crosshair; user-select: none; }
+.snip::before { content: ""; position: absolute; inset: 0; background: #0006; pointer-events: none; }
+.snip-sel { position: absolute; outline: 2px solid var(--accent); box-shadow: 0 0 0 9999px #0006; background: transparent; z-index: 1; }
+.snip-sel.hover { outline: 2px dashed #4FC3F7; box-shadow: none; background: #4FC3F722; }
+.snip:has(.snip-sel)::before { background: transparent; }
+.snip-size { position: absolute; left: 0; top: -24px; font: 12px "Segoe UI"; background: #1D1B26dd; color: #fff; padding: 2px 6px; border-radius: 4px; }
+.snip-toolbar { position: absolute; z-index: 2; gap: 6px; padding: 6px; border-radius: 10px; background: #1D1B26ee; cursor: default; }
+.snip-hint { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 2; background: #1D1B26dd; color: #fff; padding: 8px 14px; border-radius: 10px; font: 14px "Segoe UI"; }
+.snip-hint.error { top: 60px; background: #8a1f2bee; }
+.scroll-bar { height: 100vh; gap: 10px; padding: 0 12px; background: #1D1B26f0; color: #fff; border-radius: 12px; }
+/* C03 (v2): trình chú thích */
+.annot { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; height: 100%; box-sizing: border-box; }
+.annot-top, .annot-tools { gap: 6px; flex-wrap: wrap; }
+.annot-tools button.on { outline: 2px solid var(--accent); }
+.annot-tools .swatch { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid #fff6; }
+.annot-tools .swatch.on { outline: 2px solid var(--accent); }
+.annot-tools .sep { width: 1px; height: 22px; background: var(--border); }
+.annot-stage { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; justify-content: center; background: repeating-conic-gradient(#2a2833 0 25%, #24222c 0 50%) 0 0 / 16px 16px; border-radius: 8px; }
+.annot-canvas { max-width: 100%; max-height: 100%; cursor: crosshair; }
+.annot-canvas.tool-select { cursor: default; }
+.annot-edit { gap: 8px; }
+.annot-edit input { flex: 1; }

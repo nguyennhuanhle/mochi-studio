@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { commands, events, type MissedSchedule } from "../bindings";
+import { useHotkeyLabel } from "../lib/hotkeyLabel";
 import { useOpenProject } from "../lib/useOpenProject";
 import mochiMark from "../assets/mochi-mark.png";
 import GpuWarning from "../components/GpuWarning";
@@ -11,6 +12,7 @@ import BatchExportDialog from "../components/BatchExportDialog";
 
 export default function Home() {
   const { t, i18n } = useTranslation();
+  const hotkey = useHotkeyLabel();
   const navigate = useNavigate();
   const [recent, setRecent] = useState<string[]>([]);
   /** S02: project lần trước không đóng sạch (crash) → đề nghị mở lại để khôi phục. */
@@ -73,6 +75,18 @@ export default function Home() {
       <div className="row">
         <button className="primary" onClick={() => navigate("/record")}>
           ● {t("home.newRecording")}
+        </button>
+        {/* C01 (v2): chụp ảnh màn hình (cửa sổ này thu nhỏ trong lúc chụp). */}
+        <button onClick={() => commands.snipOpen()} title={t("snip.homeHint", { key: hotkey })}>
+          📷 {t("snip.home")}
+        </button>
+        <button
+          onClick={async () => {
+            const p = await commands.pickBrandFile(false);
+            if (p) navigate(`/annotate?path=${encodeURIComponent(p)}`);
+          }}
+        >
+          🖍 {t("annot.openImage")}
         </button>
         <button
           onClick={async () => {

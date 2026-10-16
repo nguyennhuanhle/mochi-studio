@@ -44,6 +44,17 @@ export default function MainShell({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // C01 / C02 (v2): ảnh vừa chụp → mở trình chú thích (kèm ghi chú của lần chụp cuộn).
+  useEffect(() => {
+    const un = events.snipSaved.listen(({ payload }) => {
+      const q = new URLSearchParams({ path: payload.path, ...(payload.note ? { note: payload.note } : {}) });
+      navigate(`/annotate?${q.toString()}`);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [navigate]);
+
   // Cache vượt giới hạn → đã xóa proxy cũ nhất: báo nhẹ.
   useEffect(() => {
     const un = events.cacheTrimmed.listen(({ payload }) => {

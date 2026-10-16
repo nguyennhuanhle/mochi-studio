@@ -17,6 +17,8 @@ pub struct Hotkeys {
     pub cancel: String,
     /// R12 (v2): bật / tắt bút vẽ lên màn hình khi đang quay
     pub draw: String,
+    /// C01 (v2): chụp ảnh màn hình (lúc nào app cũng đang chạy)
+    pub screenshot: String,
 }
 
 impl Default for Hotkeys {
@@ -26,6 +28,7 @@ impl Default for Hotkeys {
             stop: "F10".into(),
             cancel: "Shift+F10".into(),
             draw: "Ctrl+Shift+D".into(),
+            screenshot: "Ctrl+Shift+F8".into(),
         }
     }
 }

@@ -364,7 +364,7 @@ pub fn hotkeys_set(
 ) -> Result<Vec<HotkeyConflict>, String> {
     use std::str::FromStr;
     use tauri_plugin_global_shortcut::Shortcut;
-    let keys = [&hotkeys.record_pause, &hotkeys.stop, &hotkeys.cancel, &hotkeys.draw];
+    let keys = [&hotkeys.record_pause, &hotkeys.stop, &hotkeys.cancel, &hotkeys.draw, &hotkeys.screenshot];
     let mut parsed = Vec::new();
     for k in keys {
         if k.trim().is_empty() {
@@ -546,6 +546,8 @@ enum HotkeyAction {
     Cancel,
     /// R12 (v2): bật / tắt bút vẽ.
     Draw,
+    /// C01 (v2): chụp ảnh màn hình.
+    Screenshot,
 }
 
 fn apply_hotkeys(app: &AppHandle) -> Vec<HotkeyConflict> {
@@ -553,12 +555,13 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<HotkeyConflict> {
     gs.unregister_all().ok();
     let hotkeys = app.state::<SettingsState>().get().hotkeys;
     let mut conflicts = Vec::new();
-    let ours = [hotkeys.record_pause.clone(), hotkeys.stop.clone(), hotkeys.cancel.clone(), hotkeys.draw.clone()];
+    let ours = [hotkeys.record_pause.clone(), hotkeys.stop.clone(), hotkeys.cancel.clone(), hotkeys.draw.clone(), hotkeys.screenshot.clone()];
     for (accel, action) in [
         (hotkeys.record_pause, HotkeyAction::RecordPause),
         (hotkeys.stop, HotkeyAction::Stop),
         (hotkeys.cancel, HotkeyAction::Cancel),
         (hotkeys.draw, HotkeyAction::Draw),
+        (hotkeys.screenshot, HotkeyAction::Screenshot),
     ] {
         if accel.trim().is_empty() {
             continue;
@@ -627,6 +630,12 @@ async fn run_hotkey(app: AppHandle, action: HotkeyAction) {
         (HotkeyAction::Cancel, s) if s.is_active() => service.cancel().await,
         (HotkeyAction::Draw, _) => {
             crate::draw_app::toggle(&app).await;
+            Ok(())
+        }
+        (HotkeyAction::Screenshot, _) => {
+            if let Err(e) = crate::snip_app::start(&app, false).await {
+                tracing::warn!("chụp màn hình lỗi: {e}");
+            }
             Ok(())
         }
         _ => Ok(()),

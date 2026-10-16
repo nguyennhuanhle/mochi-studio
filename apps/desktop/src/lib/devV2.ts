@@ -46,6 +46,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2d") await roundD(c);
   if (mode === "v2e") await roundE(c);
   if (mode === "v2g") await roundG(c);
+  if (mode === "v2h") await roundH(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -439,7 +440,7 @@ async function roundD({ navigate, outDir, snap, log, sleep }: Ctx) {
  * MOCHI_TEST_MODELS_DIR) → duyệt → che → vùng che có keyframe → Ctrl+Z.
  */
 async function roundE({ navigate, outDir, snap, log, sleep }: Ctx) {
-  const root = outDir.replace(/[\/]ui-snap.*$/, "");
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
   try {
     const open = await commands.projectOpen(`${root}/phase7/ui/Redact.mochi`);
     if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
@@ -482,12 +483,12 @@ async function roundE({ navigate, outDir, snap, log, sleep }: Ctx) {
     log.push(`v2e error: ${String(e)}`);
   }
   const s = await commands.settingsGet();
-  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\/]recordings[\/]/i.test(p)) });
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
 }
 
 /** Lượt G: dải kiểu + webcam thông minh trên bản quay tổng hợp (`mochi-cli phase7-g` tạo sẵn). */
 async function roundG({ navigate, outDir, snap, log, sleep }: Ctx) {
-  const root = outDir.replace(/[\/]ui-snap.*$/, "");
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
   try {
     const open = await commands.projectOpen(`${root}/phase7/ui/Style.mochi`);
     if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
@@ -544,5 +545,66 @@ async function roundG({ navigate, outDir, snap, log, sleep }: Ctx) {
     log.push(`v2g error: ${String(e)}`);
   }
   const s = await commands.settingsGet();
-  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\/]recordings[\/]/i.test(p)) });
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
+}
+
+/**
+ * Lượt H: chụp ảnh (ảnh "màn hình" tổng hợp qua MOCHI_TEST_SNIP_IMAGE — không chụp màn hình thật) →
+ * chọn vùng → trình chú thích (mũi tên, số bước, khảm) → lưu → mở lại (chú thích sửa được).
+ */
+async function roundH({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  const before = await commands.settingsGet();
+  // Ảnh chụp thử lưu vào recordings/, không vào thư mục thật của người dùng.
+  await commands.settingsSet({ ...before, outputRoot: `${root}/phase7/h/out` });
+  try {
+    const o = await commands.snipOpen();
+    log.push(`C01 mở màn chọn: ${o.status}`);
+    await sleep(2500);
+    await snap("snip", "v2h-1-snip");
+    const fin = await commands.snipFinish({ x: 300, y: 160, w: 1200, h: 700 }, false);
+    log.push(`C01 chụp vùng 1200×700: ${fin.status}`);
+    await sleep(2500);
+    const path = new URLSearchParams(location.hash.split("?")[1] ?? "").get("path") ?? "";
+    log.push(`C01 → trình chú thích: ${location.hash.startsWith("#/annotate")}; file: ${path.split(/[\/]/).pop()}`);
+    const canvas = document.querySelector<HTMLCanvasElement>(".annot-canvas");
+    log.push(`C03 ảnh: ${canvas?.width}×${canvas?.height}`);
+    const fire = (type: string, x: number, y: number) => {
+      const r = canvas!.getBoundingClientRect();
+      const k = r.width / canvas!.width;
+      canvas!.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: r.left + x * k, clientY: r.top + y * k }));
+    };
+    const dragOn = async (tool: RegExp, a: [number, number], b: [number, number]) => {
+      byText<HTMLButtonElement>(".annot-tools button", tool)?.click();
+      [...document.querySelectorAll<HTMLButtonElement>(".annot-tools button")].find((x) => tool.test(x.title))?.click();
+      await sleep(200);
+      fire("mousedown", ...a);
+      fire("mousemove", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      fire("mousemove", ...b);
+      fire("mouseup", ...b);
+      await sleep(300);
+    };
+    await dragOn(/^(mũi tên|arrow)$/i, [700, 520], [260, 430]);
+    await dragOn(/khảm|pixelate/i, [40, 135], [420, 170]);
+    await dragOn(/đánh số bước|step number/i, [230, 425], [230, 425]);
+    await dragOn(/đánh số bước|step number/i, [60, 100], [60, 100]);
+    await snap("main", "v2h-2-annotate");
+    byText<HTMLButtonElement>(".annot-top button", /lưu png|save png/i)?.click();
+    await sleep(1500);
+    log.push(`C03 lưu: ${[...document.querySelectorAll(".annot .info-box")].map((x) => x.textContent).join(" | ")}`);
+    const saved = await commands.annotLoad(path);
+    log.push(`C03 dữ liệu chú thích: ${saved ? JSON.parse(saved).items.map((x: { kind: string }) => x.kind).join(", ") : "KHÔNG CÓ"}`);
+    navigate("/");
+    await sleep(800);
+    navigate(`/annotate?path=${encodeURIComponent(path)}`);
+    await sleep(2000);
+    await snap("main", "v2h-3-reopen");
+    log.push(`C03 mở lại: canvas ${document.querySelector<HTMLCanvasElement>(".annot-canvas")?.width}; hoàn tác được: ${!byText<HTMLButtonElement>(".annot-top button", /↶/)?.disabled}`);
+    navigate("/");
+    await sleep(500);
+  } catch (e) {
+    log.push(`v2h error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, outputRoot: before.outputRoot });
 }

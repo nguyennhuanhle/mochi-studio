@@ -14,6 +14,7 @@ pub mod fillers;
 pub mod ocr;
 pub mod redact;
 pub mod smart_camera;
+pub mod stitch;
 pub mod vad;
 pub mod voice;
 

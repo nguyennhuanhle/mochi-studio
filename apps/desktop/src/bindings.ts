@@ -490,6 +490,68 @@ async musicLibrary() : Promise<MusicTrack[]> {
     return await TAURI_INVOKE("music_library");
 },
 /**
+ * Nút "Chụp màn hình" trong app.
+ */
+async snipOpen() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("snip_open") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async snipInit() : Promise<Result<SnipInit, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("snip_init") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Kết thúc chọn: `area` None = hủy; `scroll` = chụp cuộn vùng đã chọn.
+ */
+async snipFinish(area: SnipRect | null, scroll: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("snip_finish", { area, scroll }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async snipScrollStop() : Promise<void> {
+    await TAURI_INVOKE("snip_scroll_stop");
+},
+/**
+ * Ảnh gốc dạng data URL (PNG / JPEG giữ nguyên định dạng).
+ */
+async annotRead(path: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("annot_read", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Dữ liệu chú thích đã lưu cạnh ảnh gốc (để sửa lại), nếu có.
+ */
+async annotLoad(path: string) : Promise<string | null> {
+    return await TAURI_INVOKE("annot_load", { path });
+},
+/**
+ * Lưu ảnh đã chú thích thành file MỚI cạnh ảnh gốc (`… (chú thích).png|jpg`) + dữ liệu chú thích.
+ * Ảnh gốc không bao giờ bị ghi đè.
+ */
+async annotSave(source: string, jpg: boolean, data: string, annotations: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("annot_save", { source, jpg, data, annotations }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Chọn một file ảnh (logo) hoặc tiếng (nhạc của người dùng). None = hủy.
  */
 async pickBrandFile(audio: boolean) : Promise<string | null> {
@@ -936,7 +998,9 @@ playerStats: PlayerStats,
 playerTime: PlayerTime,
 recorderEventMsg: RecorderEventMsg,
 regionSelected: RegionSelected,
-scheduleEvent: ScheduleEvent
+scheduleEvent: ScheduleEvent,
+scrollProgress: ScrollProgress,
+snipSaved: SnipSaved
 }>({
 analysisProgress: "analysis-progress",
 autosaveStatus: "autosave-status",
@@ -951,7 +1015,9 @@ playerStats: "player-stats",
 playerTime: "player-time",
 recorderEventMsg: "recorder-event-msg",
 regionSelected: "region-selected",
-scheduleEvent: "schedule-event"
+scheduleEvent: "schedule-event",
+scrollProgress: "scroll-progress",
+snipSaved: "snip-saved"
 })
 
 /** user-defined constants **/
@@ -1692,7 +1758,11 @@ cancel: string;
 /**
  * R12 (v2): bật / tắt bút vẽ lên màn hình khi đang quay
  */
-draw: string }
+draw: string; 
+/**
+ * C01 (v2): chụp ảnh màn hình (lúc nào app cũng đang chạy)
+ */
+screenshot: string }
 export type ImportReport = { imported: string[]; rejected: Rejected[]; duplicates: Duplicate[] }
 export type ImportResult = { report: ImportReport; view: ProjectView }
 export type JobState = "running" | "queued"
@@ -2094,6 +2164,10 @@ export type ScheduledRecording = {
  * Giờ bắt đầu, mili giây Unix (giờ máy).
  */
 atMs: number; config: RecordingConfig }
+/**
+ * Tiến độ chụp cuộn (chiều cao đã ghép, pixel).
+ */
+export type ScrollProgress = { height: number }
 export type SensitiveKind = "email" | "phone" | 
 /**
  * Chuỗi giống khóa API / token / mật khẩu sinh ngẫu nhiên.
@@ -2186,6 +2260,27 @@ avoid: CornerRange[];
  * Đã phân tích (khung mặt / tiếng / con trỏ) chưa.
  */
 analyzed: boolean }
+export type SnipInit = { width: number; height: number; 
+/**
+ * Ảnh đóng băng (JPEG) làm nền khi chọn.
+ */
+image: string; windows: SnipWindow[]; 
+/**
+ * Chụp cuộn bị khóa khi đang quay video.
+ */
+canScroll: boolean }
+/**
+ * Vùng chọn (pixel vật lý của ảnh đóng băng).
+ */
+export type SnipRect = { x: number; y: number; w: number; h: number }
+/**
+ * Ảnh đã lưu (mở trình chú thích). `note`: "end" | "noMatch" | "blocked" | "stopped" | "limit" (chụp cuộn).
+ */
+export type SnipSaved = { path: string; note: string | null }
+/**
+ * Một cửa sổ để chọn khi chụp (tọa độ pixel vật lý, tính từ góc trên trái của màn hình đang chụp).
+ */
+export type SnipWindow = { title: string; x: number; y: number; w: number; h: number }
 /**
  * R12 (v2): một nét vẽ lên màn hình lúc quay. Tọa độ chuẩn hóa 0–1 theo khung bản quay; thời gian trong
  * media (các segment nối liền).

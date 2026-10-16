@@ -484,7 +484,8 @@
     "hint": "Click a box, then press the new combination. Letter / number keys need Ctrl, Alt or Shift.",
     "duplicate": "{{key}} is assigned to two actions.",
     "invalid": "{{key}} is not a valid shortcut.",
-    "draw": "Toggle the drawing pen while recording"
+    "draw": "Toggle the drawing pen while recording",
+    "screenshot": "Take a screenshot"
   },
   "backups": {
     "none": "No backups yet.",
@@ -974,5 +975,51 @@
     "kind_gradient": "Gradient",
     "kind_image": "Image",
     "kind_animated": "Animated gradient"
+  },
+  "snip": {
+    "home": "Screenshot",
+    "homeHint": "Capture an area / window / full screen, then annotate. Shortcut: {{key}}",
+    "hint": "Drag to select an area · click a window · Enter = full screen · Esc = cancel",
+    "capture": "Capture",
+    "scroll": "Scrolling capture",
+    "scrollHint": "Scrolls the window under this area and stitches one long image. Do not move the mouse while capturing.",
+    "scrollRecording": "Scrolling capture is not available while recording video (the scrolling would end up in the recording).",
+    "scrolling": "Scrolling capture… {{px}} px",
+    "stop": "Stop (Esc)",
+    "note_end": "Scrolling capture: reached the end of the page.",
+    "note_stopped": "Scrolling capture: stopped — kept what was stitched.",
+    "note_noMatch": "Scrolling capture: could not find where two captures join — stopped and kept what was stitched.",
+    "note_blocked": "Scrolling capture: this window could not be scrolled (it may run as administrator or have nothing to scroll) — only the first image.",
+    "note_limit": "Scrolling capture: reached the maximum image length."
+  },
+  "annot": {
+    "openImage": "Annotate image…",
+    "defaultText": "Text",
+    "width": "Stroke",
+    "savePng": "Save PNG",
+    "saveJpg": "Save JPG",
+    "copy": "Copy",
+    "addToProject": "Add to project",
+    "saved": "Saved {{name}} (the original is untouched; annotations stay editable).",
+    "saveFailed": "Could not save: {{detail}}",
+    "copied": "Image copied — paste it into chat, documents or Explorer.",
+    "copyFailed": "Could not copy: {{detail}} (the image is still saved to a file)",
+    "addedToProject": "Added the image to the project media.",
+    "clearCrop": "Remove crop",
+    "delete": "Delete",
+    "editText": "Edit text",
+    "enterToApply": "Enter to apply, Esc to cancel",
+    "hint": "Pick a tool and drag on the image. ↖ to select / move / delete (Delete). Ctrl+Z / Ctrl+Y to undo / redo.",
+    "tool_select": "Select / move",
+    "tool_arrow": "Arrow",
+    "tool_line": "Line",
+    "tool_rect": "Box",
+    "tool_ellipse": "Circle",
+    "tool_text": "Text",
+    "tool_callout": "Callout",
+    "tool_step": "Step number",
+    "tool_blur": "Blur",
+    "tool_pixelate": "Pixelate",
+    "tool_crop": "Crop"
   }
 }
