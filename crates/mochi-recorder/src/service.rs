@@ -63,7 +63,10 @@ struct Session {
     actor: studio_recording::ActorHandle,
     gate: RecordingStartGate,
     mic_lock: Option<Arc<microphone::MicrophoneFeedLock>>,
-    _camera_lock: Option<Arc<camera::CameraFeedLock>>,
+    camera_lock: Option<Arc<camera::CameraFeedLock>>,
+    /// Feed của webcam / mic: phải đóng thiết bị khi phiên kết thúc (thả khóa thôi thì Cap vẫn giữ
+    /// thiết bị mở → xem trước webcam đen, app khác không dùng được webcam / mic).
+    feeds: Feeds,
     state: RecorderState,
     clock: Clock,
     segments: u32,
@@ -77,6 +80,55 @@ struct Session {
     voice: Option<crate::idle::VoiceClock>,
     /// R18 (v2): đang chạy bộ đệm phát lại.
     buffer: Option<Buffer>,
+}
+
+#[derive(Default)]
+struct Feeds {
+    camera: Option<kameo::actor::ActorRef<CameraFeed>>,
+    mic: Option<kameo::actor::ActorRef<MicrophoneFeed>>,
+}
+
+impl Feeds {
+    /// Đóng webcam / mic sau khi đã thả khóa của chúng; chờ xong.
+    async fn release(&mut self, mic_lock: Option<Arc<microphone::MicrophoneFeedLock>>, camera_lock: Option<Arc<camera::CameraFeedLock>>) {
+        drop(mic_lock);
+        drop(camera_lock);
+        close_feeds(self.camera.take(), self.mic.take()).await;
+    }
+}
+
+impl Drop for Feeds {
+    /// Đường lỗi giữa chừng (phiên không tới được finalize / hủy): vẫn đóng thiết bị ở nền.
+    fn drop(&mut self) {
+        let (camera, mic) = (self.camera.take(), self.mic.take());
+        if (camera.is_some() || mic.is_some())
+            && let Ok(rt) = tokio::runtime::Handle::try_current()
+        {
+            rt.spawn(close_feeds(camera, mic));
+        }
+    }
+}
+
+/// Bỏ thiết bị đang mở (thử lại trong lúc khóa của phiên quay chưa kịp nhả) rồi dừng feed.
+async fn close_feeds(camera: Option<kameo::actor::ActorRef<CameraFeed>>, mic: Option<kameo::actor::ActorRef<MicrophoneFeed>>) {
+    if let Some(feed) = camera {
+        for _ in 0..20 {
+            if feed.ask(camera::RemoveInput).await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let _ = feed.stop_gracefully().await;
+    }
+    if let Some(feed) = mic {
+        for _ in 0..20 {
+            if feed.ask(microphone::RemoveInput).await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let _ = feed.stop_gracefully().await;
+    }
 }
 
 struct Buffer {
@@ -234,7 +286,7 @@ impl RecorderService {
         let result = self
             .build_actor(&config, target, camera_info, &recording_dir, voice.clone())
             .await;
-        let (actor, gate, mic_lock, camera_lock, tasks) = match result {
+        let (actor, gate, mic_lock, camera_lock, feeds, tasks) = match result {
             Ok(v) => v,
             Err(e) => {
                 // Project có sẵn (R16) → chỉ bỏ thư mục bản quay vừa tạo.
@@ -256,7 +308,8 @@ impl RecorderService {
             actor,
             gate,
             mic_lock,
-            _camera_lock: camera_lock,
+            camera_lock,
+            feeds,
             state: RecorderState::Countdown,
             clock: Clock::default(),
             segments: 1,
@@ -283,11 +336,14 @@ impl RecorderService {
             RecordingStartGate,
             Option<Arc<microphone::MicrophoneFeedLock>>,
             Option<Arc<camera::CameraFeedLock>>,
+            Feeds,
             Vec<tokio::task::JoinHandle<()>>,
         ),
         RecorderError,
     > {
         let mut tasks = Vec::new();
+        // Lỗi giữa chừng → `feeds` bị hủy → tự đóng thiết bị đã mở.
+        let mut feeds = Feeds::default();
         // R10 (v1): chỉ thu tiếng của app sở hữu cửa sổ đang quay.
         let want_app_audio = config.system_audio && config.app_audio_only;
         let app_window = match &config.target {
@@ -302,6 +358,7 @@ impl RecorderService {
         let mut camera_lock = None;
         if let Some(info) = camera_info {
             let feed = CameraFeed::spawn(CameraFeed::default());
+            feeds.camera = Some(feed.clone());
             feed.ask(camera::SetInput {
                 id: camera::DeviceOrModelID::from_info(&info),
                 settings: None,
@@ -332,6 +389,7 @@ impl RecorderService {
         if let Some(mic) = &config.mic {
             let (error_tx, error_rx) = flume::bounded(16);
             let feed = MicrophoneFeed::spawn(MicrophoneFeed::new(error_tx));
+            feeds.mic = Some(feed.clone());
             feed.ask(microphone::SetInput {
                 label: mic.clone(),
                 settings: None,
@@ -386,7 +444,7 @@ impl RecorderService {
         if want_app_audio && (!app_audio_armed || crate::app_audio::fell_back()) {
             self.warn(RecorderWarning::AppAudioUnavailable);
         }
-        Ok((actor, gate, mic_lock, camera_lock, tasks))
+        Ok((actor, gate, mic_lock, camera_lock, feeds, tasks))
     }
 
     async fn run_countdown(self, secs: u32) {
@@ -553,13 +611,15 @@ impl RecorderService {
         Ok(())
     }
 
-    async fn discard_session(&self, session: Box<Session>) {
+    async fn discard_session(&self, mut session: Box<Session>) {
         for t in &session.tasks {
             t.abort();
         }
         if let Err(e) = session.actor.cancel().await {
             warn!("cancel actor: {e:#}");
         }
+        let (mic_lock, camera_lock) = (session.mic_lock.take(), session.camera_lock.take());
+        session.feeds.release(mic_lock, camera_lock).await;
         // R16 (v2): hủy khi quay bổ sung → chỉ xóa bản quay mới, project giữ nguyên.
         let doomed = if session.config.target_project.is_some() { session.recording_dir.clone() } else { session.project_dir.clone() };
         drop(session);
@@ -600,7 +660,11 @@ impl RecorderService {
             .await
             .map_err(|e| RecorderError::Internal {
                 detail: format!("stop: {e:#}"),
-            })?;
+            });
+        // Đóng webcam / mic ngay khi pipeline dừng (kể cả khi dừng lỗi).
+        let (mic_lock, camera_lock) = (session.mic_lock.take(), session.camera_lock.take());
+        session.feeds.release(mic_lock, camera_lock).await;
+        let completed = completed?;
         let recording_dir = completed.project_path.clone();
         if session.buffer.is_some() {
             crate::finalize::renumber_segments(&recording_dir).map_err(|e| RecorderError::Internal { detail: format!("finalize: {e}") })?;

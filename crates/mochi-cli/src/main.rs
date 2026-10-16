@@ -4,6 +4,7 @@
 //! Mọi lệnh in ra kết quả cụ thể để người xem tự đánh giá, không chỉ báo "pass".
 
 mod device_scenario;
+mod device_release;
 mod phase4_editor;
 mod phase4_system;
 mod phase5_highlight;
@@ -159,6 +160,13 @@ enum Command {
     Phase7K,
     /// R15 (v2): tự dừng / tự tạm dừng khi quay cửa sổ thử (không quay màn hình người dùng)
     Phase7R15,
+    /// Quay 3 s có webcam + mic rồi dừng / hủy: Mochi phải nhả webcam / mic (đọc registry của Windows)
+    DeviceRelease {
+        #[arg(long, default_value = "1080P Web Camera")]
+        camera: String,
+        #[arg(long, default_value = "UGREEN")]
+        mic: String,
+    },
     /// Phase 4: quay vùng 64×64 + webcam + mic (Tiêu chuẩn, 60 fps); người dùng rút thiết bị giữa chừng (R06, R07)
     DeviceLoss {
         #[arg(long, default_value_t = 25)]
@@ -274,6 +282,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Phase7J => phase7_j::run().await,
         Command::Phase7K => phase7_k::run().await,
         Command::Phase7R15 => phase7_r15::run().await,
+        Command::DeviceRelease { camera, mic } => device_release::run(&camera, &mic).await,
         Command::DeviceLoss { secs, camera, mic, pause_at, keep } => {
             device_scenario::run(secs, &camera, &mic, pause_at, keep).await
         }
