@@ -48,6 +48,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2g") await roundG(c);
   if (mode === "v2h") await roundH(c);
   if (mode === "v2i") await roundI(c);
+  if (mode === "v2j") await roundJ(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -653,4 +654,57 @@ async function roundI({ navigate, outDir, snap, log, sleep }: Ctx) {
   } catch (e) {
     log.push(`v2i error: ${String(e)}`);
   }
+}
+
+/** Lượt J: tách người nói (hộp thoại phụ đề) + gợi ý tiêu đề / chương / tóm tắt trên project hội thoại 2 người. */
+async function roundJ({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  try {
+    const open = await commands.projectOpen(`${root}/phase7/ui/Talk.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(5000);
+    const view = async () => (await commands.projectView())!;
+    // ---- E25 ----
+    byText<HTMLButtonElement>(".editor-toolbar button", /💬/)?.click();
+    await sleep(1200);
+    log.push(`E25 model: ${JSON.stringify(await commands.aiModel("speakers-campplus"))}`);
+    byText<HTMLButtonElement>(".dialog button", /tách người nói|detect speakers/i)?.click();
+    for (let i = 0; i < 120 && !(await view()).project.captions?.some((c) => c.speaker != null); i++) await sleep(500);
+    await sleep(800);
+    const v1 = await view();
+    log.push(`E25 nhãn: ${v1.project.captions?.map((c) => (c.speaker == null ? "-" : c.speaker + 1)).join(" ")}; tên: ${JSON.stringify(v1.project.captionStyle?.speakerNames)}; hiện tên: ${v1.project.captionStyle?.showSpeakers}`);
+    await snap("main", "v2j-1-speakers");
+    byText<HTMLButtonElement>(".dialog-actions button", /^(đóng|close)$/i)?.click();
+    await sleep(800);
+    await commands.playerSeek(Math.round(3 * T));
+    await sleep(1200);
+    // ---- E26 ----
+    const name0 = (await view()).project.name;
+    const markers0 = (await view()).project.markers?.length ?? 0;
+    byText<HTMLButtonElement>(".editor-toolbar button", /gợi ý|suggest/i)?.click();
+    await sleep(1200);
+    byText<HTMLButtonElement>(".suggest button", /^✨/)?.click();
+    for (let i = 0; i < 360 && !document.querySelector(".suggest textarea"); i++) await sleep(500);
+    await sleep(500);
+    const titles = [...document.querySelectorAll(".suggest label.check span")].map((x) => x.textContent).filter((x) => x && !/tên project|project name/i.test(x));
+    const chapters = [...document.querySelectorAll<HTMLInputElement>(".suggest li input:not([type=checkbox])")].map((x) => x.value);
+    log.push(`E26 tiêu đề: ${JSON.stringify(titles)}; chương: ${JSON.stringify(chapters)}; tóm tắt: ${document.querySelector<HTMLTextAreaElement>(".suggest textarea")?.value}; ${document.querySelector(".suggest .row .muted")?.textContent}`);
+    await snap("main", "v2j-2-suggest");
+    byText<HTMLButtonElement>(".dialog-actions button", /áp dụng|apply/i)?.click();
+    await sleep(1500);
+    const v2 = await view();
+    log.push(`E26 áp dụng: tên "${name0}" → "${v2.project.name}"; marker ${markers0} → ${v2.project.markers?.length}`);
+    key("z", true);
+    await sleep(1200);
+    const v3 = await view();
+    log.push(`E26 Ctrl+Z một lần: tên "${v3.project.name}", marker ${v3.project.markers?.length}`);
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2j error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
 }

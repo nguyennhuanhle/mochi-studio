@@ -173,6 +173,9 @@ pub enum EditOp {
     /// R16 (v2): chèn khoảng trống tại `at` trên mọi track không khóa (đẩy các clip phía sau).
     #[serde(rename_all = "camelCase")]
     InsertGap { at: Ticks, duration: Ticks },
+    /// E26 (v2): đổi tên project (tên hiển thị; thư mục gói giữ nguyên).
+    #[serde(rename_all = "camelCase")]
+    SetProjectName { name: String },
     /// E21 (v2): đặt / bỏ logo (watermark) cho cả video.
     #[serde(rename_all = "camelCase")]
     SetWatermark { watermark: Option<mochi_project::Watermark> },
@@ -265,6 +268,13 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
             p.watermark = watermark.clone().map(|w| w.clamped());
         }
         EditOp::LoopToFill { clip_id } => loop_to_fill(p, clip_id)?,
+        EditOp::SetProjectName { name } => {
+            let n: String = name.trim().chars().filter(|c| !c.is_control()).take(120).collect();
+            if n.is_empty() {
+                return Err(TimelineError::Invalid { detail: "tên trống".into() });
+            }
+            p.name = n;
+        }
         EditOp::Batch { ops } => {
             for op in ops {
                 apply_in_place(p, op)?;

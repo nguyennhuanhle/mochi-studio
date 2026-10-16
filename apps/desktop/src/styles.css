@@ -417,3 +417,6 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 .guide-shot img { display: block; max-width: 100%; max-height: 420px; border-radius: 6px; border: 1px solid var(--border); }
 .guide-ring { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid var(--accent); border-radius: 50%; pointer-events: none; }
 .guides-list { margin-top: 12px; }
+
+/* E25 (v2): ô chọn người nói của từng dòng phụ đề */
+.caption-list select { min-width: 110px; }

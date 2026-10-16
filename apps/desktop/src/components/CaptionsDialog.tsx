@@ -4,6 +4,7 @@ import { commands, events, type Caption, type CaptionModel, type CaptionStyle, t
 import { formatTimecode, secs, ticks } from "../lib/editor";
 import { Check, ColorField, Slider } from "./controls";
 import Dialog from "./Dialog";
+import { SpeakersSection } from "./AiTranscript";
 
 const LANGS = ["auto", "vi", "en", "ja", "ko", "zh", "fr", "de", "es"];
 const DEFAULT_STYLE: CaptionStyle = {
@@ -143,6 +144,21 @@ export default function CaptionsDialog(props: { view: ProjectView; playhead: Tic
                 </button>
                 <TimeBox value={c.start} onCommit={(v) => update(i, { start: v })} />
                 <TimeBox value={c.end} onCommit={(v) => update(i, { end: v })} />
+                {/* E25 (v2): người nói của dòng (khi đã tách người nói). */}
+                {caps.some((x) => x.speaker != null) && (
+                  <select
+                    value={c.speaker ?? ""}
+                    aria-label={t("speakers.title")}
+                    onChange={(e) => update(i, { speaker: e.target.value === "" ? null : Number(e.target.value) })}
+                  >
+                    <option value="">—</option>
+                    {Array.from({ length: Math.max(0, ...caps.map((x) => (x.speaker ?? -1) + 1)) }, (_, k) => (
+                      <option key={k} value={k}>
+                        {style.speakerNames?.[k] || t("speakers.default", { n: k + 1 })}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   key={c.text}
                   defaultValue={c.text}
@@ -164,6 +180,8 @@ export default function CaptionsDialog(props: { view: ProjectView; playhead: Tic
             {t("captions.add", { at: formatTimecode(props.playhead) })}
           </button>
         </section>
+
+        <SpeakersSection caps={caps} style={style} apply={props.apply} />
 
         <section className="stack">
           <strong>{t("captions.style")}</strong>

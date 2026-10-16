@@ -438,15 +438,20 @@ impl Renderer {
             None
         };
         let words: Vec<String> = if cap.words.is_empty() { vec![cap.text.clone()] } else { cap.words.iter().map(|w| w.text.clone()).collect() };
-        let joined: Vec<(String, &str)> = words
+        let mut joined: Vec<(String, &str)> = words
             .iter()
             .enumerate()
             .map(|(i, w)| (if i + 1 < words.len() { format!("{w} ") } else { w.clone() }, if Some(i) == current { hi } else { base }))
             .collect();
+        // E25 (v2): tên người nói trước dòng (màu nhấn).
+        let speaker = cap.speaker.filter(|_| style.show_speakers).map(|i| style.speaker_label(i));
+        if let Some(name) = &speaker {
+            joined.insert(0, (format!("{name}: "), hi));
+        }
         let size = (style.size.clamp(2.0, 10.0) / 100.0 * ch as f64) as f32;
         let font = if style.font.trim().is_empty() { "Segoe UI" } else { style.font.as_str() };
         let bg = style.background.as_deref().filter(|b| mochi_project::is_hex_color(b));
-        let key = format!("cap|{}|{current:?}|{font}|{size}|{base}|{hi}|{bg:?}|{cw}", cap.id);
+        let key = format!("cap|{}|{current:?}|{font}|{size}|{base}|{hi}|{bg:?}|{cw}|{speaker:?}", cap.id);
         let frame = if let Some((f, _)) = self.raster_cache.get(&key) {
             f.clone()
         } else {

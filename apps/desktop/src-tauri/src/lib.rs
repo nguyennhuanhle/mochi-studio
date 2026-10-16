@@ -1,6 +1,7 @@
 //! Mochi Studio — Tauri shell.
 //! Chỉ đăng ký command/event và quản lý cửa sổ; logic nằm ở các crate `mochi-*`.
 
+mod ai_app;
 mod analysis_app;
 mod brand_app;
 mod snip_app;
@@ -97,6 +98,12 @@ fn specta_builder() -> tauri_specta::Builder {
             brand_app::music_library,
             snip_app::snip_open,
             steps_app::steps_arm,
+            ai_app::ai_cancel,
+            ai_app::ai_model,
+            ai_app::ai_download,
+            ai_app::system_ram_gb,
+            ai_app::captions_speakers,
+            ai_app::llm_suggest,
             steps_app::steps_start_only,
             steps_app::steps_stop,
             steps_app::guide_load,
@@ -260,5 +267,14 @@ pub async fn run() {
 /// (Không dùng `cargo test`: exe test thiếu manifest Common Controls v6 nên Windows không nạp được.)
 #[cfg(debug_assertions)]
 pub fn export_bindings(path: &std::path::Path) -> Result<(), String> {
-    specta_builder().export(Typescript::default().header("// @ts-nocheck"), path).map_err(|e| e.to_string())
+    specta_builder().export(Typescript::default().header("// @ts-nocheck"), path).map_err(|e| e.to_string())?;
+    // File có `@ts-nocheck` nên tsc không bắt được hai kiểu Rust trùng tên (vite thì từ chối nạp) → kiểm ở đây.
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut seen = std::collections::HashSet::new();
+    let dups: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("export type ").and_then(|r| r.split([' ', '=', '<']).next()))
+        .filter(|name| !seen.insert(*name))
+        .collect();
+    if dups.is_empty() { Ok(()) } else { Err(format!("bindings có kiểu trùng tên: {dups:?} — đổi tên struct / enum bên Rust")) }
 }

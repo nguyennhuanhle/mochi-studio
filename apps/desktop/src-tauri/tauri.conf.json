@@ -54,6 +54,7 @@
       "../../../target/release/dxcompiler.dll": "dxcompiler.dll",
       "../../../target/release/dxil.dll": "dxil.dll",
       "../../../target/release/onnxruntime.dll": "onnxruntime.dll",
+      "../../../target/release/mochi-llm.exe": "mochi-llm.exe",
       "../../../legal/LICENSE-AGPL-3.0.txt": "licenses/LICENSE-AGPL-3.0.txt",
       "../../../NOTICE": "licenses/NOTICE.txt",
       "../../../THIRD_PARTY.md": "licenses/THIRD_PARTY.md",

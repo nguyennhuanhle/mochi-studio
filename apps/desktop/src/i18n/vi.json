@@ -1072,5 +1072,42 @@
     "say_here": "Bấm vào đây",
     "say_double": "Bấm đúp vào **{{name}}**",
     "say_doubleHere": "Bấm đúp vào đây"
+  },
+  "speakers": {
+    "title": "Người nói",
+    "hint": "Nhận ra ai đang nói ở từng dòng phụ đề (chạy trên máy). Đổi tên người nói, chọn hiện tên trong phụ đề.",
+    "needModel": "Cần model nhận giọng ({{mb}} MB)…",
+    "confirm": "Tải model nhận giọng {{mb}} MB (3D-Speaker CAM++, Apache-2.0)? Chỉ tải model, không gửi tiếng của bạn đi.",
+    "run": "Tách người nói",
+    "rerun": "Tách lại",
+    "stage_download": "Đang tải model… {{pct}}%",
+    "stage_run": "Đang nghe… {{pct}}%",
+    "single": "Chỉ thấy một người nói — không gắn nhãn.",
+    "noCaptions": "Tạo phụ đề trước rồi mới tách người nói.",
+    "done": "Đã gắn {{n}} người nói (Ctrl+Z để bỏ).",
+    "show": "Hiện tên người nói trong phụ đề",
+    "nameOf": "Người {{n}} ({{lines}} dòng)",
+    "default": "Người {{n}}"
+  },
+  "suggest": {
+    "title": "Gợi ý tiêu đề, chương và tóm tắt",
+    "button": "Gợi ý",
+    "hint": "Mô hình ngôn ngữ chạy trên máy đọc phụ đề và đề xuất — chỉ dựa trên những gì đã nói. Bạn chọn, sửa rồi mới áp dụng.",
+    "noCaptions": "Cần phụ đề trước (Phụ đề → Tạo phụ đề).",
+    "lowRam": "Máy có {{gb}} GB RAM (dưới 8 GB) — sẽ chậm.",
+    "needModel": "Cần mô hình ngôn ngữ ({{gb}} GB)…",
+    "confirm": "Tải mô hình ngôn ngữ {{gb}} GB (Qwen3.5-2B, Apache-2.0) từ HuggingFace? Chỉ tải model, không gửi phụ đề của bạn đi.",
+    "run": "Gợi ý",
+    "rerun": "Gợi ý lại",
+    "downloading": "Đang tải mô hình… {{pct}}%",
+    "running": "Mô hình đang đọc phụ đề… {{pct}}%",
+    "failed": "Không gợi ý được: {{detail}}",
+    "useTitle": "Đặt làm tên project",
+    "titleEdit": "Tiêu đề",
+    "chapters": "Chương (thành marker)",
+    "summary": "Tóm tắt",
+    "copySummary": "Copy tóm tắt",
+    "meta": "mất {{s}} s",
+    "apply": "Áp dụng"
   }
 }

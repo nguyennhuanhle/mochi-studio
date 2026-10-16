@@ -28,6 +28,7 @@ import BrandKitDialog from "../components/BrandKitDialog";
 import CommandPalette, { type PaletteCommand } from "../components/CommandPalette";
 import CutReviewDialog from "../components/CutReviewDialog";
 import RedactDialog from "../components/RedactDialog";
+import { SuggestDialog } from "../components/AiTranscript";
 import TranscriptPanel from "../components/TranscriptPanel";
 import { brandFont } from "../lib/brand";
 import SaveFailedDialog from "../components/SaveFailedDialog";
@@ -75,6 +76,7 @@ export default function Editor() {
   const [showBrand, setShowBrand] = useState(false);
   const [showBrandKit, setShowBrandKit] = useState(false);
   const [showRedact, setShowRedact] = useState(false);
+  const [showSuggest, setShowSuggest] = useState(false);
   // R17 / E23 (v2): hướng dẫn từng bước ghi cùng bản quay của project này.
   const [guideDir, setGuideDir] = useState<string | null>(null);
   useEffect(() => {
@@ -484,6 +486,7 @@ export default function Editor() {
     { id: "transcript", label: t("transcript.title"), run: () => setShowTranscript(true) },
     { id: "cuts", label: t("cuts.title"), run: () => setShowCuts(true) },
     { id: "redact", label: t("redact.title"), run: () => setShowRedact(true) },
+    { id: "suggest", label: t("suggest.title"), run: () => setShowSuggest(true) },
     {
       id: "cutRange",
       label: t("palette.cutRange"),
@@ -767,6 +770,9 @@ export default function Editor() {
         <button onClick={() => setShowRedact(true)} title={t("redact.title")}>
           🛡 {t("redact.button")}
         </button>
+        <button onClick={() => setShowSuggest(true)} title={t("suggest.title")}>
+          ✨ {t("suggest.button")}
+        </button>
         <span style={{ flex: 1 }} />
         <label className="row small">
           {t("polish.aspect")}
@@ -848,6 +854,7 @@ export default function Editor() {
       )}
       {showBrand && <BrandDialog onClose={() => setShowBrand(false)} />}
       {showRedact && <RedactDialog apply={apply} onClose={() => setShowRedact(false)} />}
+      {showSuggest && <SuggestDialog view={view} apply={apply} onClose={() => setShowSuggest(false)} />}
       {showBrandKit && <BrandKitDialog view={view} apply={apply} onView={setView} onError={showError} onClose={() => setShowBrandKit(false)} />}
       {showCaptions && (
         <CaptionsDialog view={view} playhead={playhead} apply={apply} onClose={() => setShowCaptions(false)} onSeek={(at) => commands.playerSeek(at)} />

@@ -61,6 +61,30 @@ pub const CATALOG: &[ModelInfo] = &[
     whisper!("whisper-tiny", "ggml-tiny.bin", 77_691_713, "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"),
     whisper!("whisper-base", "ggml-base.bin", 147_951_465, "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"),
     whisper!("whisper-small", "ggml-small.bin", 487_601_967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"),
+    // E25 (v2): embedding giọng nói 3D-Speaker CAM++ (bản ONNX của sherpa-onnx) — tách người nói.
+    ModelInfo {
+        id: "speakers-campplus",
+        feature: "speakers",
+        license: "Apache-2.0",
+        files: &[ModelFile {
+            name: "speakers-campplus-zh-en-advanced.onnx",
+            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+            bytes: 28_281_164,
+            sha256: "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+        }],
+    },
+    // E26 (v2): mô hình ngôn ngữ Qwen3.5-2B (GGUF Q4_K_M, lượng tử hóa bởi bartowski) — ghim commit.
+    ModelInfo {
+        id: "llm-qwen3.5-2b",
+        feature: "llm",
+        license: "Apache-2.0",
+        files: &[ModelFile {
+            name: "llm-qwen3.5-2b-q4_k_m.gguf",
+            url: "https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/resolve/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf",
+            bytes: 1_396_198_496,
+            sha256: "57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8",
+        }],
+    },
     // E19 (v2): đọc chữ tiếng Việt trên khung hình. Ghim đúng bản (commit) trên HuggingFace.
     ModelInfo {
         id: "ocr-vi",

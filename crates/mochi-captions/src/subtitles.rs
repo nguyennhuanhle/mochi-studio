@@ -7,6 +7,17 @@ fn stamp(t: Ticks, sep: char) -> String {
     format!("{:02}:{:02}:{:02}{sep}{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
 }
 
+/// E25 (v2): thêm "Tên: " trước mỗi dòng có người nói khi kiểu phụ đề bật hiện tên.
+pub fn named(captions: &[Caption], style: &mochi_project::CaptionStyle) -> Vec<Caption> {
+    captions
+        .iter()
+        .map(|c| match c.speaker.filter(|_| style.show_speakers) {
+            Some(i) => Caption { text: format!("{}: {}", style.speaker_label(i), c.text.trim()), ..c.clone() },
+            None => c.clone(),
+        })
+        .collect()
+}
+
 pub fn to_srt(captions: &[Caption]) -> String {
     let mut s = String::new();
     for (i, c) in captions.iter().enumerate() {

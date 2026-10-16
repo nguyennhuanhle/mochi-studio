@@ -142,6 +142,7 @@ pub async fn run(job: &ExportJob, cancel: &AtomicBool, on_msg: &mut dyn FnMut(Ch
             })
             .collect();
         let srt = job.output.with_extension("srt");
+        let caps = mochi_captions::subtitles::named(&caps, &job.project.caption_style);
         if let Err(e) = std::fs::write(&srt, mochi_captions::subtitles::to_srt(&caps)) {
             tracing::warn!("không ghi được {}: {e}", srt.display());
         }

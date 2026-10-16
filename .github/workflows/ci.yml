@@ -33,3 +33,10 @@ jobs:
           arguments: --locked
           command: check
           command-arguments: bans licenses sources
+      # mochi-llm.exe (separate helper, ships in the installer) has its own dependency tree.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: crates/mochi-llm/Cargo.toml
+          arguments: --locked
+          command: check
+          command-arguments: bans licenses sources

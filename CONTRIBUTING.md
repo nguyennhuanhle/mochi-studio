@@ -40,6 +40,7 @@ Do not run `cargo clean` or delete `target/` itself: `target/native-deps` holds 
    cargo test -p <crate you changed>
    pnpm --dir apps/desktop typecheck
    cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml check bans licenses sources
+   cargo deny --manifest-path crates/mochi-llm/Cargo.toml check bans licenses sources
    ```
 4. Test the change for real: record, edit and export a short clip that exercises your change. Describe what you tried in the pull request.
 5. Open a pull request using the template.

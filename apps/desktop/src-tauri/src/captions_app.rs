@@ -176,7 +176,7 @@ pub async fn captions_generate(app: AppHandle, model: String, language: Option<S
 #[specta::specta]
 pub async fn captions_export(app: AppHandle, vtt: bool) -> Result<Option<PathBuf>, String> {
     let state = app.state::<EditorAppState>();
-    let (caps, name) = state.with_session(|s| (s.project().captions.clone(), s.project().name.clone())).ok_or("chưa mở project")?;
+    let (caps, name, style) = state.with_session(|s| (s.project().captions.clone(), s.project().name.clone(), s.project().caption_style.clone())).ok_or("chưa mở project")?;
     let (label, ext) = if vtt { ("WebVTT", "vtt") } else { ("SubRip", "srt") };
     let Some(path) = app
         .dialog()
@@ -188,6 +188,7 @@ pub async fn captions_export(app: AppHandle, vtt: bool) -> Result<Option<PathBuf
     else {
         return Ok(None);
     };
+    let caps = mochi_captions::subtitles::named(&caps, &style);
     let text = if vtt { mochi_captions::subtitles::to_vtt(&caps) } else { mochi_captions::subtitles::to_srt(&caps) };
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(Some(path))

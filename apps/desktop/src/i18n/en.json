@@ -1072,5 +1072,42 @@
     "say_here": "Click here",
     "say_double": "Double-click **{{name}}**",
     "say_doubleHere": "Double-click here"
+  },
+  "speakers": {
+    "title": "Speakers",
+    "hint": "Recognise who is speaking in each caption line (on your computer). Rename speakers and choose whether captions show the names.",
+    "needModel": "Needs the voice model ({{mb}} MB)…",
+    "confirm": "Download the {{mb}} MB voice model (3D-Speaker CAM++, Apache-2.0)? Only the model is downloaded; your audio is never sent.",
+    "run": "Detect speakers",
+    "rerun": "Detect again",
+    "stage_download": "Downloading the model… {{pct}}%",
+    "stage_run": "Listening… {{pct}}%",
+    "single": "Only one speaker found — no labels added.",
+    "noCaptions": "Create captions first, then detect speakers.",
+    "done": "Labelled {{n}} speakers (Ctrl+Z to undo).",
+    "show": "Show speaker names in captions",
+    "nameOf": "Speaker {{n}} ({{lines}} lines)",
+    "default": "Speaker {{n}}"
+  },
+  "suggest": {
+    "title": "Suggest title, chapters and summary",
+    "button": "Suggest",
+    "hint": "A language model on your computer reads the captions and makes suggestions — only from what was said. You choose and edit before applying.",
+    "noCaptions": "Needs captions first (Captions → Generate).",
+    "lowRam": "This computer has {{gb}} GB RAM (under 8 GB) — it will be slow.",
+    "needModel": "Needs the language model ({{gb}} GB)…",
+    "confirm": "Download the {{gb}} GB language model (Qwen3.5-2B, Apache-2.0) from HuggingFace? Only the model is downloaded; your captions are never sent.",
+    "run": "Suggest",
+    "rerun": "Suggest again",
+    "downloading": "Downloading the model… {{pct}}%",
+    "running": "The model is reading the captions… {{pct}}%",
+    "failed": "Could not make suggestions: {{detail}}",
+    "useTitle": "Use as project name",
+    "titleEdit": "Title",
+    "chapters": "Chapters (as markers)",
+    "summary": "Summary",
+    "copySummary": "Copy summary",
+    "meta": "took {{s}} s",
+    "apply": "Apply"
   }
 }

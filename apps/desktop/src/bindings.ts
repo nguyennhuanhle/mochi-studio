@@ -506,6 +506,60 @@ async snipOpen() : Promise<Result<null, string>> {
 async stepsArm(on: boolean) : Promise<void> {
     await TAURI_INVOKE("steps_arm", { on });
 },
+async aiCancel() : Promise<void> {
+    await TAURI_INVOKE("ai_cancel");
+},
+/**
+ * Model đã có chưa + dung lượng (để hỏi tải).
+ */
+async aiModel(id: string) : Promise<Result<[boolean, number], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_model", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Tải model (người dùng đã đồng ý, biết trước dung lượng).
+ */
+async aiDownload(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_download", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * RAM của máy (GB) — E26 báo trước là sẽ chậm khi dưới 8 GB.
+ */
+async systemRamGb() : Promise<number> {
+    return await TAURI_INVOKE("system_ram_gb");
+},
+/**
+ * E25: gắn người nói cho từng dòng phụ đề. Trả về phụ đề đã gắn nhãn (UI áp dụng bằng op, một bước hoàn
+ * tác). Chỉ một người nói → mọi dòng không nhãn.
+ */
+async captionsSpeakers() : Promise<Result<Caption[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("captions_speakers") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * E26: gợi ý tiêu đề / chương / tóm tắt từ phụ đề của project. Chỉ là đề xuất.
+ */
+async llmSuggest(vietnamese: boolean) : Promise<Result<LlmSuggestion, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("llm_suggest", { vietnamese }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * "Ghi hướng dẫn từng bước" (không quay video): thu nhỏ cửa sổ chính, hiện thanh "Dừng".
  */
@@ -1327,7 +1381,15 @@ y: number;
 /**
  * Phụ đề động: tô màu từng chữ đang nói.
  */
-animated: boolean; highlight: string }
+animated: boolean; highlight: string; 
+/**
+ * E25 (v2): hiện tên người nói trước dòng phụ đề (video + SRT / VTT).
+ */
+showSpeakers?: boolean; 
+/**
+ * E25 (v2): tên người nói theo thứ tự (Người 1, Người 2… đổi được).
+ */
+speakerNames?: string[] }
 export type CaptionWord = { start: Ticks; end: Ticks; text: string; 
 /**
  * E17 (v2): độ tin cậy của chữ (0–1, xác suất nhỏ nhất của các token) — chữ mờ / từ đệm.
@@ -1663,6 +1725,10 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
  */
 { op: "insertGap"; at: Ticks; duration: Ticks } | 
 /**
+ * E26 (v2): đổi tên project (tên hiển thị; thư mục gói giữ nguyên).
+ */
+{ op: "setProjectName"; name: string } | 
+/**
  * E21 (v2): đặt / bỏ logo (watermark) cho cả video.
  */
 { op: "setWatermark"; watermark: Watermark | null } | 
@@ -1948,6 +2014,11 @@ footer: string;
  * Thuộc tính `lang` của HTML ("vi" / "en").
  */
 lang: string }
+export type LlmSuggestion = { titles: string[]; chapters: SuggestedChapter[]; summary: string; 
+/**
+ * Thời gian chạy (giây) và số token đầu vào — để hiện / ghi nhật ký.
+ */
+seconds: number; promptTokens: number }
 /**
  * E15: chỉnh màu cơ bản + viền + bo góc + khung thiết bị, áp cho mọi clip có hình.
  */
@@ -2508,6 +2579,11 @@ cursorSize?: number | null; cursorHidden?: boolean;
  * Thời gian chuyển (giây, 0–2) ở mỗi đầu khối.
  */
 transition?: number }
+export type SuggestedChapter = { 
+/**
+ * Giây trên timeline.
+ */
+at: number; title: string }
 /**
  * Một đề xuất cắt / tăng tốc trên timeline.
  */

@@ -1,0 +1,18 @@
+[package]
+name = "mochi-llm"
+description = "Tiến trình riêng chạy mô hình ngôn ngữ trên máy (E26 v2) — tách khỏi app vì ggml của llama.cpp xung đột với whisper.cpp khi ghép chung một file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "mochi-llm"
+path = "src/main.rs"
+
+[dependencies]
+llama-cpp-2 = { version = "=0.1.160", default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+encoding_rs = "0.8"

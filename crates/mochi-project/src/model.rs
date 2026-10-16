@@ -151,6 +151,19 @@ pub struct CaptionStyle {
     /// Phụ đề động: tô màu từng chữ đang nói.
     pub animated: bool,
     pub highlight: String,
+    /// E25 (v2): hiện tên người nói trước dòng phụ đề (video + SRT / VTT).
+    #[serde(default)]
+    pub show_speakers: bool,
+    /// E25 (v2): tên người nói theo thứ tự (Người 1, Người 2… đổi được).
+    #[serde(default)]
+    pub speaker_names: Vec<String>,
+}
+
+impl CaptionStyle {
+    /// E25: tên hiện cho người nói `i` (0 = người thứ nhất).
+    pub fn speaker_label(&self, i: u32) -> String {
+        self.speaker_names.get(i as usize).map(|s| s.trim()).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("#{}", i + 1))
+    }
 }
 
 impl Default for CaptionStyle {
@@ -164,6 +177,8 @@ impl Default for CaptionStyle {
             y: 0.88,
             animated: false,
             highlight: "#FFD54A".into(),
+            show_speakers: false,
+            speaker_names: vec![],
         }
     }
 }
