@@ -51,7 +51,7 @@ export default function Inspector(props: {
   const hasAudio = clip.content.type !== "image" && media?.kind !== "image";
   const canDetach =
     (clip.content.type === "video" && !!media?.audio) || (clip.content.type === "recording" && !clip.muted);
-  const audio = (patch: { volumeDb?: number; fadeIn?: number; fadeOut?: number; muted?: boolean }) =>
+  const audio = (patch: { volumeDb?: number; fadeIn?: number; fadeOut?: number; muted?: boolean; keepPitch?: boolean }) =>
     props.apply({
       op: "setClipAudio",
       clipId: clip.id,
@@ -59,6 +59,7 @@ export default function Inspector(props: {
       fadeIn: patch.fadeIn ?? null,
       fadeOut: patch.fadeOut ?? null,
       muted: patch.muted ?? null,
+      keepPitch: patch.keepPitch ?? null,
     });
 
   return (
@@ -81,6 +82,13 @@ export default function Inspector(props: {
           step={0.25}
           onCommit={(v) => props.apply({ op: "setClipSpeed", clipId: clip.id, speed: v })}
         />
+        {/* E04 (v2): giữ cao độ giọng khi đổi tốc độ (mặc định bật). */}
+        {hasAudio && clip.speed !== 1 && (
+          <label className="check" title={t("editor.keepPitchHint")}>
+            <input type="checkbox" checked={clip.keepPitch ?? true} onChange={(e) => audio({ keepPitch: e.target.checked })} />
+            <span>{t("editor.keepPitch")}</span>
+          </label>
+        )}
 
         {hasAudio && (
           <>

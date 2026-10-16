@@ -1,0 +1,13 @@
+[package]
+name = "mochi-models"
+description = "Quản lý model AI tải thêm của Mochi Studio (S09): danh mục, tải bằng curl.exe khi người dùng đồng ý, kiểm SHA-256"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+specta = { workspace = true }
+sha2 = "0.10"
+tracing = { workspace = true }

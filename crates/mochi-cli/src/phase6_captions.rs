@@ -18,7 +18,7 @@ pub async fn run() -> anyhow::Result<()> {
     let mut caps = mochi_captions::subtitles::parse(srt);
     println!("== Đọc SRT ==\n  {} dòng: {:?}", caps.len(), caps.iter().map(|c| (c.start.secs(), c.end.secs(), c.text.clone())).collect::<Vec<_>>());
     // Thời gian từng chữ cho dòng 1 (như kết quả Whisper).
-    let w = |a: f64, b: f64, t: &str| CaptionWord { start: Ticks::from_secs(a), end: Ticks::from_secs(b), text: t.into() };
+    let w = |a: f64, b: f64, t: &str| CaptionWord { start: Ticks::from_secs(a), end: Ticks::from_secs(b), text: t.into(), p: None };
     caps[0].words = vec![w(1.0, 1.4, "Xin"), w(1.4, 1.9, "chào"), w(1.9, 2.4, "các"), w(2.4, 3.0, "bạn")];
     s.apply(&EditOp::SetCaptions { captions: caps }).map_err(e)?;
     let style = CaptionStyle { animated: true, size: 6.0, ..Default::default() };

@@ -37,21 +37,27 @@ static CANCEL: std::sync::LazyLock<Arc<AtomicBool>> = std::sync::LazyLock::new(|
 /// Luật Hệ thống: không chạy phiên âm trong lúc quay → bật khi đang quay, phiên âm đứng chờ.
 static RECORDING: std::sync::LazyLock<Arc<AtomicBool>> = std::sync::LazyLock::new(|| Arc::new(AtomicBool::new(false)));
 
+/// Cờ "đang quay" dùng chung cho mọi phân tích nặng (S10): bật → phân tích đứng chờ.
+pub fn recording_flag() -> Arc<AtomicBool> {
+    RECORDING.clone()
+}
+
 pub fn on_recorder_state(state: mochi_recorder::RecorderState) {
     RECORDING.store(state != mochi_recorder::RecorderState::Idle, Ordering::Relaxed);
 }
 
 fn models_dir(app: &AppHandle) -> PathBuf {
-    app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir()).join("models")
+    crate::models_app::models_dir(app)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn captions_models(app: AppHandle) -> Vec<CaptionModel> {
     let dir = models_dir(&app);
-    mochi_captions::MODELS
+    mochi_captions::MODEL_IDS
         .iter()
-        .map(|m| CaptionModel { id: m.id.into(), bytes: m.bytes, installed: mochi_captions::is_installed(&dir, m) })
+        .filter_map(|id| mochi_captions::model(id).map(|m| (id, m)))
+        .map(|(id, m)| CaptionModel { id: (*id).into(), bytes: m.bytes(), installed: mochi_captions::is_installed(&dir, m) })
         .collect()
 }
 
@@ -77,7 +83,7 @@ pub async fn captions_download(app: AppHandle, model: String) -> Result<(), Stri
     CANCEL.store(false, Ordering::Relaxed);
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        mochi_captions::download(&dir, &m, CANCEL.clone(), |done, total| {
+        mochi_captions::download(&dir, m, CANCEL.clone(), |done, total| {
             let _ = CaptionsProgress { stage: "download".into(), pct: (done as f64 / total.max(1) as f64 * 100.0) as f32 }.emit(&handle);
         })
         .map(|_| ())
@@ -89,13 +95,18 @@ pub async fn captions_download(app: AppHandle, model: String) -> Result<(), Stri
 /// Phiên âm toàn bộ tiếng của timeline (đúng bộ trộn của preview / xuất) → phụ đề theo thời gian timeline.
 #[tauri::command]
 #[specta::specta]
-pub async fn captions_generate(app: AppHandle, model: String, language: Option<String>) -> Result<Vec<Caption>, String> {
+pub async fn captions_generate(app: AppHandle, model: String, language: Option<String>, keep_fillers: bool) -> Result<Vec<Caption>, String> {
     let m = mochi_captions::model(&model).ok_or("model không hợp lệ")?;
     let dir = models_dir(&app);
-    if !mochi_captions::is_installed(&dir, &m) {
+    if !mochi_captions::is_installed(&dir, m) {
         return Err("model chưa được tải".into());
     }
     mochi_captions::cpu_supported()?;
+    // S09 (v2): kiểm mã băm trước khi dùng (lần đầu băm cả tệp, sau đó chỉ đọc dấu đã kiểm).
+    {
+        let (dir, m) = (dir.clone(), m);
+        tauri::async_runtime::spawn_blocking(move || mochi_captions::verify(&dir, m)).await.map_err(|e| e.to_string())??;
+    }
     let state = app.state::<EditorAppState>();
     let (project, paths) = state
         .with_session(|s| {
@@ -135,17 +146,26 @@ pub async fn captions_generate(app: AppHandle, model: String, language: Option<S
         let pcm16 = mochi_captions::to_16k_mono(&pcm48);
         drop(pcm48);
         let h2 = handle.clone();
-        mochi_captions::transcribe(
-            &mochi_captions::model_path(&dir, &m),
+        let mut caps = mochi_captions::transcribe(
+            &mochi_captions::model_path(&dir, m),
             &pcm16,
             language.as_deref().filter(|l| !l.is_empty() && *l != "auto"),
+            keep_fillers,
             Ticks::ZERO,
             CANCEL.clone(),
             RECORDING.clone(),
             move |p| {
                 let _ = CaptionsProgress { stage: "transcribe".into(), pct: p as f32 }.emit(&h2);
             },
-        )
+        )?;
+        // E16 / E17 (v2): căn mốc từng chữ theo đoạn có tiếng nói (Silero VAD) — Whisper hay đặt chữ ngắn
+        // vào giữa khoảng lặng; cắt theo chữ cần mốc đúng.
+        match mochi_analysis::vad::speech_probs(&pcm16, &CANCEL, &RECORDING, |_| {}) {
+            Ok(probs) => mochi_analysis::align::align(&mut caps, &mochi_analysis::vad::speech_segments(&probs, 0.3)),
+            Err(e) if CANCEL.load(Ordering::Relaxed) => return Err(e.to_string()),
+            Err(e) => tracing::warn!("không căn được mốc chữ theo VAD: {e:#}"),
+        }
+        Ok(caps)
     })
     .await
     .map_err(|e| e.to_string())?

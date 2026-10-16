@@ -69,6 +69,7 @@ pub fn parse(text: &str) -> Vec<Caption> {
             end: Ticks::from_secs(end),
             text: clean.trim().to_string(),
             words: vec![],
+            speaker: None,
         });
     }
     out
@@ -81,8 +82,8 @@ mod tests {
     #[test]
     fn srt_and_vtt_round_trip() {
         let caps = vec![
-            Caption { id: "a".into(), start: Ticks::from_secs(1.5), end: Ticks::from_secs(3.25), text: "Xin chào".into(), words: vec![] },
-            Caption { id: "b".into(), start: Ticks::from_secs(3661.0), end: Ticks::from_secs(3662.004), text: "dòng hai\ncó xuống dòng".into(), words: vec![] },
+            Caption { id: "a".into(), start: Ticks::from_secs(1.5), end: Ticks::from_secs(3.25), text: "Xin chào".into(), words: vec![], speaker: None },
+            Caption { id: "b".into(), start: Ticks::from_secs(3661.0), end: Ticks::from_secs(3662.004), text: "dòng hai\ncó xuống dòng".into(), words: vec![], speaker: None },
         ];
         let srt = to_srt(&caps);
         assert!(srt.contains("00:00:01,500 --> 00:00:03,250"));

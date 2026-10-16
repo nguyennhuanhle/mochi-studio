@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 mochi-project = { path = "../mochi-project" }
+mochi-models = { path = "../mochi-models" }
 whisper-rs = "0.16"
 anyhow = { workspace = true }
 serde = { workspace = true }

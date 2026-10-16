@@ -67,9 +67,9 @@ pub fn to_cap_config(
     c.cursor.raw = !fx.cursor.smooth;
     c.cursor.ripple.enabled = fx.cursor.click_effect == ClickEffect::Ripple;
     // E06 (v1): nhòe khi di chuyển (tùy chọn, mặc định tắt) và bộ con trỏ thay thế (macOS / Windows).
-    // Nghiêng con trỏ của Cap vẫn tắt (không có trong use case).
+    // E20 (v2): nghiêng con trỏ theo hướng di chuyển (mức mặc định của Cap) khi bật.
     c.cursor.motion_blur = fx.cursor.motion_blur.clamp(0.0, 1.0) as f32;
-    c.cursor.rotation_amount = 0.0;
+    c.cursor.rotation_amount = if fx.cursor.tilt { 0.15 } else { 0.0 };
     c.cursor.base_rotation = 0.0;
     match fx.cursor.style {
         CursorStyle::Recorded => {
@@ -100,6 +100,8 @@ pub fn to_cap_config(
     c.camera.hide = !cam.visible || !has_camera;
     c.camera.mirror = cam.mirror;
     c.camera.size = cam.size.clamp(10.0, 50.0) as f32;
+    // E20 (v2): cỡ webcam khi màn hình zoom (Cap nội suy theo mức zoom). 70 % = mặc định cũ của Cap.
+    c.camera.scale_during_zoom = (cam.zoom_scale.clamp(30.0, 100.0) / 100.0) as f32;
     // E08: vị trí tự do (renderer Cap kẹp để webcam luôn nằm trọn trong khung).
     c.camera.manual_position = cam.position.map(|p| cap_project::XY::new(p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0)));
     (c.camera.position.x, c.camera.position.y) = match cam.corner {

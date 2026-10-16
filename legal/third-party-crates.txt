@@ -112,7 +112,17 @@ ctor@0.2.9: Apache-2.0 OR MIT
 darling@0.21.3: MIT
 darling_core@0.21.3: MIT
 darling_macro@0.21.3: MIT
+dasp@0.11.0: Apache-2.0 OR MIT
+dasp_envelope@0.11.0: Apache-2.0 OR MIT
+dasp_frame@0.11.0: Apache-2.0 OR MIT
+dasp_interpolate@0.11.0: Apache-2.0 OR MIT
+dasp_peak@0.11.0: Apache-2.0 OR MIT
+dasp_ring_buffer@0.11.0: Apache-2.0 OR MIT
+dasp_rms@0.11.0: Apache-2.0 OR MIT
 dasp_sample@0.11.0: Apache-2.0 OR MIT
+dasp_signal@0.11.0: Apache-2.0 OR MIT
+dasp_slice@0.11.0: Apache-2.0 OR MIT
+dasp_window@0.11.1: Apache-2.0 OR MIT
 data-url@0.3.2: Apache-2.0 OR MIT
 deranged@0.5.3: Apache-2.0 OR MIT
 derive_more@0.99.20: MIT
@@ -259,16 +269,18 @@ mime@0.3.17: Apache-2.0 OR MIT
 minimal-lexical@0.2.1: Apache-2.0 OR MIT
 miniz_oxide@0.8.9: Apache-2.0 OR MIT OR Zlib
 mio@1.0.4: MIT
-mochi-captions@0.1.0: AGPL-3.0-only
-mochi-desktop@0.1.0: AGPL-3.0-only
-mochi-editor@0.1.0: AGPL-3.0-only
-mochi-export@0.1.0: AGPL-3.0-only
-mochi-jobs@0.1.0: AGPL-3.0-only
-mochi-preview@0.1.0: AGPL-3.0-only
-mochi-project@0.1.0: AGPL-3.0-only
-mochi-recorder@0.1.0: AGPL-3.0-only
-mochi-render@0.1.0: AGPL-3.0-only
-mochi-timeline@0.1.0: AGPL-3.0-only
+mochi-analysis@0.2.0: AGPL-3.0-only
+mochi-captions@0.2.0: AGPL-3.0-only
+mochi-desktop@0.2.0: AGPL-3.0-only
+mochi-editor@0.2.0: AGPL-3.0-only
+mochi-export@0.2.0: AGPL-3.0-only
+mochi-jobs@0.2.0: AGPL-3.0-only
+mochi-models@0.2.0: AGPL-3.0-only
+mochi-preview@0.2.0: AGPL-3.0-only
+mochi-project@0.2.0: AGPL-3.0-only
+mochi-recorder@0.2.0: AGPL-3.0-only
+mochi-render@0.2.0: AGPL-3.0-only
+mochi-timeline@0.2.0: AGPL-3.0-only
 moxcms@0.7.5: Apache-2.0 OR BSD-3-Clause
 muda@0.17.2: Apache-2.0 OR MIT
 naga@25.0.1: Apache-2.0 OR MIT
@@ -405,6 +417,7 @@ sha2@0.10.9: Apache-2.0 OR MIT
 sharded-slab@0.1.7: MIT
 shlex@1.3.0: Apache-2.0 OR MIT
 shlex@2.0.1: Apache-2.0 OR MIT
+signalsmith-stretch@0.1.3: MIT
 simd-adler32@0.3.10: MIT
 simplecss@0.2.2: Apache-2.0 OR MIT
 siphasher@0.3.11: Apache-2.0 OR MIT

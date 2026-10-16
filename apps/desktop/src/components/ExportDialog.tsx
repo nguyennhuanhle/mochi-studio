@@ -63,10 +63,15 @@ export default function ExportDialog(props: {
 
   // Đuôi file theo định dạng.
   useEffect(() => {
-    setOutput((o) => (o ? o.replace(/\.(mp4|gif|m4a|mp3|webm)$/i, "") + `.${format}` : o));
+    setOutput((o) => (o ? o.replace(/\.(mp4|gif|m4a|mp3|webm|webp|avif)$/i, "") + `.${format}` : o));
   }, [format]);
 
   const audioOnly = format === "m4a" || format === "mp3";
+  // X10 (v2): ảnh động (GIF / WebP / AVIF) dùng dải fps thấp như GIF.
+  const animated = format === "gif" || format === "webp" || format === "avif";
+  // X09 (v2): ghi chương từ marker vào MP4 (mặc định bật khi có marker).
+  const markerCount = props.view.project.markers?.length ?? 0;
+  const [withChapters, setWithChapters] = useState(true);
 
   function applyPreset(p: Preset) {
     setPreset(p);
@@ -96,9 +101,11 @@ export default function ExportDialog(props: {
             overwrite,
             allowBlackFill: blackFill,
             subtitles: withSubtitles && hasCaptions,
+            chapters: withChapters && format === "mp4" && markerCount > 0,
+            chapterIntro: t("chapters.intro"),
           }
         : null,
-    [format, codec, shortSide, fps, quality, useRange, hasRange, props.inOut.start, props.inOut.end, output, overwrite, blackFill, withSubtitles, hasCaptions],
+    [format, codec, shortSide, fps, quality, useRange, hasRange, props.inOut.start, props.inOut.end, output, overwrite, blackFill, withSubtitles, hasCaptions, withChapters, markerCount, t],
   );
 
   useEffect(() => {
@@ -185,6 +192,9 @@ export default function ExportDialog(props: {
           <option value="gif">GIF</option>
           {/* X02 (v1): chỉ âm thanh. */}
           <option value="webm">WebM ({t("export.webmAlpha")})</option>
+          {/* X10 (v2): ảnh động nhẹ hơn GIF. */}
+          <option value="webp">WebP ({t("export.webpHint")})</option>
+          <option value="avif">AVIF ({t("export.avifHint")})</option>
           <option value="m4a">M4A ({t("export.audioOnly")})</option>
           <option value="mp3">MP3 ({t("export.audioOnly")})</option>
         </select>
@@ -220,7 +230,7 @@ export default function ExportDialog(props: {
 
             <span>{t("export.fps")}</span>
             <select value={fps} onChange={(e) => (setFps(Number(e.target.value)), setPreset("custom"))}>
-              {(format === "gif" ? GIF_FPS : MP4_FPS).map((f) => (
+              {(animated ? GIF_FPS : MP4_FPS).map((f) => (
                 <option key={f} value={f}>
                   {f} fps
                 </option>
@@ -289,7 +299,7 @@ export default function ExportDialog(props: {
               <ul>
                 {ok.warnings.map((w, i) => (
                   <li key={i}>
-                    {w.kind === "gifTooLarge" && t("export.warnGif", { size: formatBytes(w.bytes) })}
+                    {w.kind === "gifTooLarge" && t(format === "gif" ? "export.warnGif" : "export.warnAnim", { size: formatBytes(w.bytes) })}
                     {w.kind === "fileNameChanged" && t("export.warnName", { to: w.to })}
                     {w.kind === "blackFill" && t("export.warnBlack", { names: w.names.join(", ") })}
                   </li>
@@ -304,6 +314,9 @@ export default function ExportDialog(props: {
         )}
         {hasCaptions && !audioOnly && (
           <Check label={t("export.subtitles")} checked={withSubtitles} onChange={setWithSubtitles} />
+        )}
+        {format === "mp4" && markerCount > 0 && (
+          <Check label={t("export.chapters", { n: markerCount })} checked={withChapters} onChange={setWithChapters} />
         )}
         {(err?.code === "missingMedia" || blackFill) && (
           <Check label={t("export.allowBlack")} checked={blackFill} onChange={setBlackFill} />

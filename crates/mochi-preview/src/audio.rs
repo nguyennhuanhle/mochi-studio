@@ -30,6 +30,8 @@ struct Stream {
     to: f64,
     /// S05: hệ số bù trôi (số giây tiếng ứng với 1 giây hình). 1 = không bù.
     rate: f64,
+    /// E04 (v2): bản đã co giãn thời gian theo tốc độ clip (1 = luồng gốc). Mẫu thứ j ứng với mẫu gốc j × stretch.
+    stretch: f64,
     /// E11 (v1): độ to theo thời gian (chuẩn hóa, nén, ducking).
     analysis: Arc<crate::audiofx::Analysis>,
 }
@@ -37,7 +39,56 @@ struct Stream {
 impl Stream {
     fn new(data: AudioData, media_offset: f64, from: f64, to: f64, rate: f64) -> Self {
         let analysis = Arc::new(crate::audiofx::analyze(&data));
-        Self { data: Arc::new(data), media_offset, from, to, rate, analysis }
+        Self { data: Arc::new(data), media_offset, from, to, rate, stretch: 1.0, analysis }
+    }
+
+    /// E04 (v2): bản co giãn (giữ cao độ) của đoạn [w0, w1) giây trong media cho tốc độ `speed`.
+    /// Đoạn quá ngắn / nằm ngoài luồng → luồng gốc (đổi tốc độ kiểu cũ, vẫn đúng thời gian).
+    fn stretched(&self, w0: f64, w1: f64, speed: f64) -> Self {
+        let (lo, hi) = (w0.max(self.from), w1.min(self.to));
+        let idx = |m: f64| (((m - self.media_offset) * RATE * self.rate).max(0.0) as usize).min(self.data.sample_count());
+        let (a, b) = (idx(lo), idx(hi));
+        if hi <= lo || b <= a {
+            return self.clone();
+        }
+        match crate::stretch::stretch_range(&self.data, a, b, speed) {
+            Some(data) => Self {
+                data: Arc::new(data),
+                media_offset: self.media_offset + a as f64 / (RATE * self.rate),
+                from: self.from,
+                to: self.to,
+                rate: self.rate,
+                stretch: speed,
+                analysis: self.analysis.clone(),
+            },
+            None => self.clone(),
+        }
+    }
+
+    /// Mẫu (nội suy tuyến tính) của kênh `c` tại `media_secs`; None khi ngoài luồng.
+    #[inline]
+    fn sample_at(&self, media_secs: f64, c: usize) -> Option<f32> {
+        if media_secs < self.from || media_secs >= self.to {
+            return None;
+        }
+        let pos = (media_secs - self.media_offset) * RATE * self.rate / self.stretch;
+        if pos < 0.0 {
+            return None;
+        }
+        let i = pos as usize;
+        let n = self.data.sample_count();
+        if i >= n {
+            return None;
+        }
+        let ch = self.data.channels() as usize;
+        let c = c.min(ch - 1);
+        let s = self.data.samples();
+        let v0 = s[i * ch + c];
+        if i + 1 >= n {
+            return Some(v0);
+        }
+        let v1 = s[(i + 1) * ch + c];
+        Some(v0 + (v1 - v0) * (pos - i as f64) as f32)
     }
 
     /// Bản đã khử ồn (cùng vị trí trong media).
@@ -73,6 +124,8 @@ struct MixState {
     clicks: HashMap<String, Arc<Vec<f64>>>,
     /// E11 (v1): media → các luồng tiếng đã khử ồn (tạo nền khi có clip bật khử ồn).
     denoised: HashMap<String, Vec<Stream>>,
+    /// E04 (v2): `stretch::key(clip)` → các luồng đã co giãn (giữ cao độ) cho đoạn media của clip.
+    stretched: HashMap<String, Vec<Stream>>,
 }
 
 pub struct AudioEngine {
@@ -151,9 +204,12 @@ impl AudioEngine {
             let mut st = self.state.lock().unwrap();
             st.streams.retain(|id, _| project.media.iter().any(|m| &m.id == id));
             st.denoised.retain(|id, _| project.media.iter().any(|m| &m.id == id));
+            let keys: std::collections::HashSet<String> = project.clips.iter().filter_map(crate::stretch::key).collect();
+            st.stretched.retain(|k, _| keys.contains(k));
             st.project = Some(project.clone());
         }
         self.denoise_needed(&project);
+        stretch_in_background(&self.state, &self.loading, &project);
         for (id, kind, path) in needed {
             let already = self.state.lock().unwrap().streams.contains_key(&id);
             if already || !self.loading.lock().unwrap().insert(id.clone()) {
@@ -176,6 +232,7 @@ impl AudioEngine {
                     loading.lock().unwrap().remove(&id);
                     if let Some(p) = project {
                         denoise_in_background(&state, &loading, &p);
+                        stretch_in_background(&state, &loading, &p);
                     }
                 })
                 .ok();
@@ -217,8 +274,56 @@ fn denoise_in_background(state: &Arc<Mutex<MixState>>, loading: &Arc<Mutex<std::
             .spawn(move || {
                 let src: Vec<Stream> = state.lock().unwrap().streams.get(&id).cloned().unwrap_or_default();
                 let out: Vec<Stream> = src.iter().map(Stream::denoised).collect();
-                state.lock().unwrap().denoised.insert(id.clone(), out);
+                let project = {
+                    let mut st = state.lock().unwrap();
+                    st.denoised.insert(id.clone(), out);
+                    st.project.clone()
+                };
                 loading.lock().unwrap().remove(&key);
+                if let Some(p) = project {
+                    stretch_in_background(&state, &loading, &p);
+                }
+            })
+            .ok();
+    }
+}
+
+/// Luồng nền (gốc / đã khử ồn) mà bản co giãn của clip dựa vào; None khi chưa giải mã / chưa khử ồn xong.
+fn base_streams<'a>(st: &'a MixState, clip: &mochi_project::Clip) -> Option<&'a Vec<Stream>> {
+    let id = clip.media_id.as_ref()?;
+    if clip.audio_fx.denoise { st.denoised.get(id) } else { st.streams.get(id) }
+}
+
+fn make_stretched(base: &[Stream], clip: &mochi_project::Clip) -> Vec<Stream> {
+    let (w0, w1) = crate::stretch::media_window(clip);
+    base.iter().map(|s| s.stretched(w0, w1, clip.speed)).collect()
+}
+
+/// E04 (v2): co giãn nền cho mọi clip đổi tốc độ có giữ cao độ (chưa có / chưa đang làm).
+fn stretch_in_background(state: &Arc<Mutex<MixState>>, loading: &Arc<Mutex<std::collections::HashSet<String>>>, project: &Project) {
+    for clip in &project.clips {
+        let Some(k) = crate::stretch::key(clip) else { continue };
+        let job = format!("stretch:{k}");
+        let base = {
+            let st = state.lock().unwrap();
+            if st.stretched.contains_key(&k) {
+                continue;
+            }
+            match base_streams(&st, clip) {
+                Some(b) => b.clone(),
+                None => continue,
+            }
+        };
+        if !loading.lock().unwrap().insert(job.clone()) {
+            continue;
+        }
+        let (state, loading, clip) = (state.clone(), loading.clone(), clip.clone());
+        std::thread::Builder::new()
+            .name("mochi-stretch".into())
+            .spawn(move || {
+                let out = make_stretched(&base, &clip);
+                state.lock().unwrap().stretched.insert(k, out);
+                loading.lock().unwrap().remove(&job);
             })
             .ok();
     }
@@ -342,7 +447,22 @@ impl OfflineMixer {
                 denoised.insert(id, v.iter().map(Stream::denoised).collect());
             }
         }
-        Self { st: MixState { project: Some(project), streams, clicks, denoised } }
+        let mut st = MixState { project: Some(project.clone()), streams, clicks, denoised, stretched: HashMap::new() };
+        // E04 (v2): co giãn đồng bộ (song song từng clip) — kết quả giống hệt bản preview tạo nền.
+        let jobs: Vec<_> = project
+            .clips
+            .iter()
+            .filter_map(|c| {
+                let k = crate::stretch::key(c)?;
+                let base = base_streams(&st, c)?.clone();
+                let c = c.clone();
+                Some(std::thread::spawn(move || (k, make_stretched(&base, &c))))
+            })
+            .collect();
+        for (k, v) in jobs.into_iter().filter_map(|j| j.join().ok()) {
+            st.stretched.insert(k, v);
+        }
+        Self { st }
     }
 
     /// Có clip nào phát ra tiếng không (không thì khỏi tạo luồng AAC).
@@ -500,6 +620,8 @@ fn mix(st: &MixState, start: i64, tick_per_frame: f64, frames: usize, channels: 
         } else {
             original
         };
+        // E04 (v2): đọc mẫu từ bản co giãn (giữ cao độ) khi đã có; độ to vẫn tính trên `streams`.
+        let play: &Vec<Stream> = crate::stretch::key(clip).and_then(|k| st.stretched.get(&k)).unwrap_or(streams);
         let norm_db = if afx.normalize {
             crate::audiofx::normalize_db(power_sum(streams.iter().map(|s| s.analysis.integrated)))
         } else {
@@ -541,20 +663,11 @@ fn mix(st: &MixState, start: i64, tick_per_frame: f64, frames: usize, channels: 
             if track.duck {
                 g *= duck0 + (duck1 - duck0) * (i as f32 / frames.max(1) as f32);
             }
-            for s in streams {
-                if media_secs < s.from || media_secs >= s.to {
-                    continue;
-                }
-                let idx = ((media_secs - s.media_offset) * RATE * s.rate) as i64;
-                if idx < 0 || idx as usize >= s.data.sample_count() {
-                    continue;
-                }
-                let ch = s.data.channels() as usize;
-                let base = idx as usize * ch;
-                let samples = s.data.samples();
+            for s in play {
                 for c in 0..channels {
-                    let v = samples[base + c.min(ch - 1)];
-                    out[i * channels + c] += v * g;
+                    if let Some(v) = s.sample_at(media_secs, c) {
+                        out[i * channels + c] += v * g;
+                    }
                 }
             }
         }

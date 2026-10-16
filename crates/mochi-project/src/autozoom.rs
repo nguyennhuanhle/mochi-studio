@@ -4,6 +4,7 @@
 //! 2. Gom cụm: cách nhau < 2,5 s VÀ < 15% đường chéo màn hình (vị trí lấy từ con trỏ lúc đó).
 //! 3. Mỗi cụm → vùng zoom [đầu − 0,4 s, cuối + 1,2 s], tối thiểu 1,5 s, 2×, bám con trỏ.
 //! 4. Gộp vùng cách nhau < 1 s; bỏ cụm nằm trọn trong 0,5 s đầu.
+//! 5. (E20, v2, tùy chọn) bỏ "click lẻ": cụm chỉ có đúng một lần nhấn chuột, không kèm gõ phím.
 //! Thời gian là thời gian TRONG MEDIA (các segment nối liền nhau).
 
 use crate::{Ticks, ZoomSegment, ZoomTarget};
@@ -23,10 +24,17 @@ struct Event {
     t: f64,
     x: f64,
     y: f64,
+    /// Đợt gõ phím (không phải nhấn chuột).
+    typing: bool,
 }
 
 /// Đọc sự kiện của mọi segment trong `recording_dir`, trả về các vùng zoom `auto = true`.
 pub fn generate(recording_dir: &Path) -> Result<Vec<ZoomSegment>, String> {
+    generate_with(recording_dir, false)
+}
+
+/// Như `generate`; `ignore_stray_clicks` = bỏ cụm chỉ gồm một click đơn lẻ (E20).
+pub fn generate_with(recording_dir: &Path, ignore_stray_clicks: bool) -> Result<Vec<ZoomSegment>, String> {
     let meta = cap_project::RecordingMeta::load_for_project(recording_dir).map_err(|e| e.to_string())?;
     let studio = meta.studio_meta().ok_or("không phải bản quay studio")?;
     let mut events = Vec::new();
@@ -64,7 +72,7 @@ pub fn generate(recording_dir: &Path) -> Result<Vec<ZoomSegment>, String> {
         };
         for c in cursor.clicks.iter().filter(|c| c.down) {
             let (x, y) = pos_at(c.time_ms);
-            events.push(Event { t: offset + c.time_ms / 1000.0, x, y });
+            events.push(Event { t: offset + c.time_ms / 1000.0, x, y, typing: false });
         }
         // Đợt gõ: ≥ 3 phím nhấn trong 1 giây.
         let downs: Vec<f64> = keyboard.presses.iter().filter(|k| k.down).map(|k| k.time_ms).collect();
@@ -72,7 +80,7 @@ pub fn generate(recording_dir: &Path) -> Result<Vec<ZoomSegment>, String> {
         while i + 2 < downs.len() {
             if downs[i + 2] - downs[i] <= 1000.0 {
                 let (x, y) = pos_at(downs[i]);
-                events.push(Event { t: offset + downs[i] / 1000.0, x, y });
+                events.push(Event { t: offset + downs[i] / 1000.0, x, y, typing: true });
                 i += 3;
             } else {
                 i += 1;
@@ -81,7 +89,7 @@ pub fn generate(recording_dir: &Path) -> Result<Vec<ZoomSegment>, String> {
         offset += len;
         total += len;
     }
-    Ok(from_events(events, total))
+    Ok(from_events(events, total, ignore_stray_clicks))
 }
 
 /// E06 (v1): thời điểm các lần nhấn chuột (giây trong media, các segment nối liền) — cho tiếng click.
@@ -117,7 +125,7 @@ pub fn click_times(recording_dir: &Path) -> Vec<f64> {
     out
 }
 
-fn from_events(mut events: Vec<Event>, total: f64) -> Vec<ZoomSegment> {
+fn from_events(mut events: Vec<Event>, total: f64, ignore_stray_clicks: bool) -> Vec<ZoomSegment> {
     events.sort_by(|a, b| a.t.total_cmp(&b.t));
     // Gom cụm.
     let mut clusters: Vec<Vec<Event>> = Vec::new();
@@ -135,6 +143,7 @@ fn from_events(mut events: Vec<Event>, total: f64) -> Vec<ZoomSegment> {
     let mut ranges: Vec<(f64, f64)> = clusters
         .iter()
         .filter(|c| c.last().unwrap().t >= SKIP_HEAD)
+        .filter(|c| !(ignore_stray_clicks && c.len() == 1 && !c[0].typing))
         .map(|c| {
             let start = (c[0].t - LEAD).max(0.0);
             let mut end = c.last().unwrap().t + TAIL;

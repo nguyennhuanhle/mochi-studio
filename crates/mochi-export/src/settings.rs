@@ -16,11 +16,20 @@ pub enum ExportFormat {
     Mp3,
     /// X02 (v1): WebM (VP9 + Opus) giữ nền trong suốt.
     Webm,
+    /// X10 (v2): WebP động (libwebp), giữ nền trong suốt, không tiếng.
+    Webp,
+    /// X10 (v2): AVIF động (AV1 — SVT-AV1), không tiếng.
+    Avif,
 }
 
 impl ExportFormat {
     pub fn is_audio_only(self) -> bool {
         matches!(self, Self::M4a | Self::Mp3)
+    }
+
+    /// Ảnh động (không tiếng): GIF, WebP, AVIF.
+    pub fn is_animated_image(self) -> bool {
+        matches!(self, Self::Gif | Self::Webp | Self::Avif)
     }
 }
 
@@ -59,6 +68,24 @@ impl ExportQuality {
         }
     }
 
+    /// X10 (v2): chất lượng libwebp (0–100).
+    pub fn webp_quality(self) -> u8 {
+        match self {
+            Self::Standard => 70,
+            Self::High => 82,
+            Self::Max => 92,
+        }
+    }
+
+    /// X10 (v2): CRF của SVT-AV1 (nhỏ = nét hơn).
+    pub fn avif_crf(self) -> u8 {
+        match self {
+            Self::Standard => 40,
+            Self::High => 33,
+            Self::Max => 26,
+        }
+    }
+
     /// Chất lượng gifski (1–100).
     pub fn gif_quality(self) -> u8 {
         match self {
@@ -89,6 +116,12 @@ pub struct ExportSettings {
     /// X05 (v1): ghi kèm phụ đề `.srt` cạnh file xuất (thời gian theo đoạn xuất).
     #[serde(default)]
     pub subtitles: bool,
+    /// X09 (v2): ghi chương (từ marker) vào file MP4. `chapter_intro` = tên chương mở đầu tự thêm khi
+    /// marker đầu không nằm ở đầu đoạn xuất.
+    #[serde(default)]
+    pub chapters: bool,
+    #[serde(default)]
+    pub chapter_intro: String,
 }
 
 /// Số chẵn gần nhất (encoder YUV 4:2:0 cần kích thước chẵn).
@@ -150,5 +183,7 @@ pub fn with_format_extension(output: &Path, format: ExportFormat) -> PathBuf {
         ExportFormat::M4a => "m4a",
         ExportFormat::Mp3 => "mp3",
         ExportFormat::Webm => "webm",
+        ExportFormat::Webp => "webp",
+        ExportFormat::Avif => "avif",
     })
 }

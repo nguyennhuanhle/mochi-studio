@@ -9,6 +9,8 @@ export default function ExportPanel() {
   const { t } = useTranslation();
   const jobs = useExportJobs();
   const [retryError, setRetryError] = useState<Record<string, ExportError>>({});
+  // X11 (v2): kết quả copy file vào clipboard theo từng job.
+  const [copied, setCopied] = useState<Record<string, string>>({});
   if (jobs.length === 0) return null;
   return (
     <div className="export-panel" aria-live="polite">
@@ -53,7 +55,17 @@ export default function ExportPanel() {
                 <div className="row" style={{ marginTop: 6 }}>
                   <button onClick={() => commands.exportOpenFile(j.output)}>{t("export.openFile")}</button>
                   <button onClick={() => commands.revealPath(j.output)}>{t("export.openFolder")}</button>
+                  <button
+                    title={t("export.copyFileHint")}
+                    onClick={async () => {
+                      const r = await commands.clipboardCopyFile(j.output);
+                      setCopied((c) => ({ ...c, [j.jobId]: r.status === "ok" ? t("export.copied") : t(r.error === "busy" ? "export.copyBusy" : "export.copyFailed") }));
+                    }}
+                  >
+                    {t("export.copyFile")}
+                  </button>
                 </div>
+                {copied[j.jobId] && <div className="muted small">{copied[j.jobId]}</div>}
               </>
             )}
             {j.state === "cancelled" && <div className="muted">{t("export.err.cancelled")}</div>}

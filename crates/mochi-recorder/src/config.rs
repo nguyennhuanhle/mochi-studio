@@ -80,6 +80,13 @@ pub struct RecordingConfig {
     /// R10 (v1): khi quay cửa sổ và bật âm thanh hệ thống — chỉ thu tiếng của app sở hữu cửa sổ.
     #[serde(default)]
     pub app_audio_only: bool,
+    /// R15 (v2): tự dừng sau N phút quay (không tính lúc tạm dừng). 0 = tắt.
+    #[serde(default)]
+    pub auto_stop_minutes: u32,
+    /// R15 (v2): tự tạm dừng khi không có chuột / phím và không có tiếng nói trên mic trong N phút.
+    /// 0 = tắt (mặc định — luật KHÔNG THỂ của R15).
+    #[serde(default)]
+    pub idle_pause_minutes: u32,
 }
 
 fn yes() -> bool {
@@ -90,6 +97,8 @@ impl RecordingConfig {
     pub fn clamp(mut self) -> Self {
         self.fps = if self.fps >= 45 { 60 } else { 30 };
         self.countdown_secs = self.countdown_secs.min(10);
+        self.auto_stop_minutes = self.auto_stop_minutes.min(24 * 60);
+        self.idle_pause_minutes = self.idle_pause_minutes.min(120);
         self
     }
 }

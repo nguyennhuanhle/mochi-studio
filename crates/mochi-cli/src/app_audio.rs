@@ -64,7 +64,7 @@ pub async fn run() -> anyhow::Result<()> {
         output_root: root.clone(),
         cursor_highlight: Default::default(),
         frame: true,
-        app_audio_only: true,
+        app_audio_only: true, auto_stop_minutes: 0, idle_pause_minutes: 0,
     };
     let paths = service.start(config, "AppAudio".into()).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
     tokio::time::sleep(Duration::from_millis(2000)).await;
@@ -189,7 +189,7 @@ pub async fn run_audible() -> anyhow::Result<()> {
                 output_root: root.clone(),
                 cursor_highlight: Default::default(),
                 frame: true,
-                app_audio_only: app_only,
+                app_audio_only: app_only, auto_stop_minutes: 0, idle_pause_minutes: 0,
             };
             let paths = service.start(config, format!("Audible-{app_only}")).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
             tokio::time::sleep(Duration::from_millis(3000)).await;

@@ -67,6 +67,12 @@ export async function runDevSnapshot(navigate: (to: string) => void) {
     un();
     await commands.devSnapshotFinish(JSON.stringify({ log }, null, 2));
     return;
+  }  if (mode.startsWith("v2")) {
+    const { runV2 } = await import("./devV2");
+    await runV2(mode, { navigate, outDir, snap, log, sleep });
+    un();
+    await commands.devSnapshotFinish(JSON.stringify({ log }, null, 2));
+    return;
   }
   if (mode === "cdp") {
     await cdpSnapshot(navigate, outDir, log, sleep);

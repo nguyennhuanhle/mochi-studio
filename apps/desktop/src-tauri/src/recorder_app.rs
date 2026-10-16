@@ -134,7 +134,7 @@ pub async fn recorder_start(
     start_recording(&state, &settings, config).await
 }
 
-async fn start_recording(
+pub(crate) async fn start_recording(
     state: &RecorderAppState,
     settings: &SettingsState,
     config: RecordingConfig,

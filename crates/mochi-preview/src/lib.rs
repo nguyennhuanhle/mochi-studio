@@ -7,6 +7,7 @@
 
 mod audio;
 pub mod audiofx;
+pub mod stretch;
 pub mod host;
 mod present;
 

@@ -48,6 +48,10 @@ pub struct Settings {
     pub fx_presets: Vec<FxPreset>,
     /// E14 (v1): theme thương hiệu — màu gợi ý cho ô màu, font mặc định cho chữ mới.
     pub brand: BrandTheme,
+    /// R15 (v2): lịch quay đang chờ.
+    pub schedule: Option<crate::schedule_app::ScheduledRecording>,
+    /// R15 (v2): lần lỡ lịch chưa báo cho người dùng.
+    pub missed_schedule: Option<crate::schedule_app::MissedSchedule>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -95,6 +99,8 @@ impl Default for Settings {
             recording_presets: vec![],
             fx_presets: vec![],
             brand: BrandTheme::default(),
+            schedule: None,
+            missed_schedule: None,
         }
     }
 }

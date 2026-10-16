@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 /// v2 (Phase 6, v1): keyframe, transition, màu / viền / khung thiết bị, freeze frame, hình khối,
 /// callout, spotlight, marker, phụ đề, hiệu ứng âm thanh. Mọi trường mới có mặc định → v1 đọc được.
-pub const SCHEMA_VERSION: u32 = 2;
+/// v3 (Phase 7, v2): giữ cao độ khi đổi tốc độ, con trỏ nghiêng / quay về đầu, webcam thu khi zoom,
+/// bỏ qua click lẻ khi sinh zoom… Mọi trường mới có mặc định → project v2 mở được (sao lưu trước khi nâng).
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// 705.600.000 tick/giây (như Camtasia): chia hết cho mọi fps và sample rate thông dụng.
 pub const TICKS_PER_SECOND: i64 = 705_600_000;
@@ -82,6 +84,9 @@ pub struct Caption {
     pub text: String,
     #[serde(default)]
     pub words: Vec<CaptionWord>,
+    /// E25 (v2): người nói (1, 2, …) khi bật tách người nói.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -90,6 +95,9 @@ pub struct CaptionWord {
     pub start: Ticks,
     pub end: Ticks,
     pub text: String,
+    /// E17 (v2): độ tin cậy của chữ (0–1, xác suất nhỏ nhất của các token) — chữ mờ / từ đệm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -241,6 +249,10 @@ pub struct Clip {
     pub source_out: Ticks,
     /// 0.25–4 (E04).
     pub speed: f64,
+    /// E04 (v2): đổi tốc độ mà giữ nguyên cao độ giọng (co giãn thời gian). Tắt → tiếng nhanh / chậm
+    /// kèm cao / trầm như băng cassette.
+    #[serde(default = "yes")]
+    pub keep_pitch: bool,
     pub volume_db: f64,
     pub fade_in: Ticks,
     pub fade_out: Ticks,
@@ -645,6 +657,7 @@ impl RecordingFx {
             p.y = clampf(p.y, 0.0, 1.0);
         }
         c.hidden_ranges.retain(|r| r.end > r.start);
+        c.zoom_scale = clampf(c.zoom_scale, 30.0, 100.0);
         hex(&mut c.border_color, &d.camera.border_color);
         for z in &mut self.zoom.segments {
             z.amount = clampf(z.amount, 1.0, 5.0);
@@ -655,6 +668,10 @@ impl RecordingFx {
         }
         self
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Kẹp; NaN (JSON sửa tay) → giới hạn dưới.
@@ -751,6 +768,10 @@ pub struct CursorFx {
     pub magnifier: CursorMagnifier,
     /// E06 (v1): tiếng "tách" mỗi lần click.
     pub click_sound: ClickSound,
+    /// E20 (v2): con trỏ nghiêng nhẹ theo hướng di chuyển.
+    pub tilt: bool,
+    /// E20 (v2): cuối clip, con trỏ trượt về vị trí lúc đầu clip để video lặp liền mạch.
+    pub return_to_start: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -853,6 +874,8 @@ impl Default for CursorFx {
             spotlight: CursorSpotlight::default(),
             magnifier: CursorMagnifier::default(),
             click_sound: ClickSound::default(),
+            tilt: false,
+            return_to_start: false,
         }
     }
 }
@@ -917,6 +940,9 @@ pub struct CameraFx {
     pub background: CameraBackground,
     /// E08 (v1): chroma key (phông xanh).
     pub chroma: ChromaKey,
+    /// E20 (v2): cỡ webcam khi màn hình đang zoom, % cỡ thường (30–100; 100 = không thu nhỏ).
+    /// Mặc định 70 = hành vi sẵn có của renderer Cap từ trước v2.
+    pub zoom_scale: f64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -970,6 +996,7 @@ impl Default for CameraFx {
             layout: CameraLayout::Pip,
             background: CameraBackground::Keep,
             chroma: ChromaKey::default(),
+            zoom_scale: 70.0,
         }
     }
 }
@@ -991,11 +1018,13 @@ pub struct ZoomFx {
     /// R08: lý do không tạo được zoom tự động lúc dừng quay (UI báo + cho thử lại).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_error: Option<String>,
+    /// E20 (v2): khi sinh auto zoom, bỏ qua click đơn lẻ (không kèm gõ phím, không gần cụm thao tác khác).
+    pub ignore_stray_clicks: bool,
 }
 
 impl Default for ZoomFx {
     fn default() -> Self {
-        Self { segments: vec![], speed: ZoomSpeed::Mellow, auto_error: None }
+        Self { segments: vec![], speed: ZoomSpeed::Mellow, auto_error: None, ignore_stray_clicks: false }
     }
 }
 

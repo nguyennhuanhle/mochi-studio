@@ -20,13 +20,13 @@ pub async fn run() -> anyhow::Result<()> {
     let appdata = std::env::var("APPDATA")?;
     let dir = std::path::Path::new(&appdata).join("studio.mochi.desktop").join("models");
     let m = mochi_captions::model("tiny").unwrap();
-    if mochi_captions::is_installed(&dir, &m) {
-        println!("  model tiny đã có: {}", mochi_captions::model_path(&dir, &m).display());
+    if mochi_captions::is_installed(&dir, m) {
+        println!("  model tiny đã có: {}", mochi_captions::model_path(&dir, m).display());
     } else {
-        println!("  tải model tiny ({} byte) vào {} …", m.bytes, dir.display());
+        println!("  tải model tiny ({} byte) vào {} …", m.bytes(), dir.display());
         let t = Instant::now();
         let mut last = 0u64;
-        let path = mochi_captions::download(&dir, &m, Arc::new(AtomicBool::new(false)), |got, total| {
+        let path = mochi_captions::download(&dir, m, Arc::new(AtomicBool::new(false)), |got, total| {
             let pct = got * 100 / total.max(1);
             if pct >= last + 25 {
                 last = pct;
@@ -75,9 +75,10 @@ pub async fn run() -> anyhow::Result<()> {
 
     let t = Instant::now();
     let caps = mochi_captions::transcribe(
-        &mochi_captions::model_path(&dir, &m),
+        &mochi_captions::model_path(&dir, m),
         &pcm16,
         Some("en"),
+        false,
         mochi_project::Ticks::ZERO,
         Arc::new(AtomicBool::new(false)),
         Arc::new(AtomicBool::new(false)),
@@ -99,10 +100,10 @@ pub async fn run() -> anyhow::Result<()> {
     let hold = Arc::new(AtomicBool::new(true));
     let cancel = Arc::new(AtomicBool::new(false));
     let job = {
-        let (model, pcm, hold, cancel) = (mochi_captions::model_path(&dir, &m), pcm16.clone(), hold.clone(), cancel.clone());
+        let (model, pcm, hold, cancel) = (mochi_captions::model_path(&dir, m), pcm16.clone(), hold.clone(), cancel.clone());
         std::thread::spawn(move || {
             let t = Instant::now();
-            let r = mochi_captions::transcribe(&model, &pcm, Some("en"), mochi_project::Ticks::ZERO, cancel, hold, |_| {});
+            let r = mochi_captions::transcribe(&model, &pcm, Some("en"), false, mochi_project::Ticks::ZERO, cancel, hold, |_| {});
             (t.elapsed().as_secs_f64(), r.map(|c| c.len()))
         })
     };
@@ -114,8 +115,8 @@ pub async fn run() -> anyhow::Result<()> {
     let hold = Arc::new(AtomicBool::new(true));
     let cancel2 = Arc::new(AtomicBool::new(false));
     let job = {
-        let (model, pcm, hold, cancel) = (mochi_captions::model_path(&dir, &m), pcm16.clone(), hold.clone(), cancel2.clone());
-        std::thread::spawn(move || mochi_captions::transcribe(&model, &pcm, Some("en"), mochi_project::Ticks::ZERO, cancel, hold, |_| {}))
+        let (model, pcm, hold, cancel) = (mochi_captions::model_path(&dir, m), pcm16.clone(), hold.clone(), cancel2.clone());
+        std::thread::spawn(move || mochi_captions::transcribe(&model, &pcm, Some("en"), false, mochi_project::Ticks::ZERO, cancel, hold, |_| {}))
     };
     std::thread::sleep(std::time::Duration::from_millis(500));
     cancel2.store(true, std::sync::atomic::Ordering::Relaxed);

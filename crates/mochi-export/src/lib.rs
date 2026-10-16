@@ -7,6 +7,7 @@
 
 pub mod audio_enc;
 pub mod caps;
+pub mod chapters;
 pub mod child;
 pub mod encode;
 pub mod error;

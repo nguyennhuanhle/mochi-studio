@@ -323,3 +323,35 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 .batch-list { max-height: 280px; overflow-y: auto; }
 .ok-text { color: var(--ok); }
 .error-text { color: var(--danger); }
+
+/* E22 (v2): bảng lệnh Ctrl+K */
+.palette-backdrop { position: fixed; inset: 0; background: #0006; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; }
+.palette { background: var(--panel); color: var(--fg); border-radius: 12px; width: min(560px, 100%); box-shadow: 0 20px 60px #0006; overflow: hidden; display: flex; flex-direction: column; max-height: 70vh; }
+.palette > input { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 12px 14px; font-size: 15px; background: transparent; color: inherit; outline: none; }
+.palette-list { list-style: none; margin: 0; padding: 6px; overflow: auto; }
+.palette-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.palette-list li.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.palette-list li.disabled { opacity: 0.45; cursor: default; }
+.palette-list kbd { font: 12px/1 ui-monospace, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; opacity: 0.8; }
+/* X09 (v2): chương cho YouTube trong hộp thoại marker */
+.chapters-box { margin-top: 12px; }
+.chapters-box textarea { width: 100%; font: 13px/1.5 ui-monospace, monospace; resize: vertical; }
+/* R15 (v2): thông báo một dòng có nút đóng */
+.warn-box.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* E17 / E18 (v2): danh sách đoạn thừa */
+.cut-review { min-width: min(640px, 80vw); }
+.cut-list { max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
+.cut-list li { gap: 8px; padding: 2px 0; }
+.mono { font-family: ui-monospace, monospace; }
+.tag { border-radius: 6px; padding: 1px 6px; font-size: 12px; white-space: nowrap; }
+.tag.cut { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tag.fast { background: color-mix(in srgb, #4fc3f7 25%, transparent); }
+/* E16 (v2): transcript */
+.transcript .transcript-text { overflow: auto; flex: 1; outline: none; line-height: 1.8; }
+.transcript-line { margin: 0 0 8px; }
+.transcript .word { cursor: pointer; border-radius: 4px; padding: 1px 0; }
+.transcript .word:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.transcript .word.now { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
+.transcript .word.sel { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.transcript .word-edit { font: inherit; padding: 0 2px; }

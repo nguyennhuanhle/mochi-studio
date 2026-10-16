@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { commands } from "../bindings";
+import { commands, events, type MissedSchedule } from "../bindings";
 import { useOpenProject } from "../lib/useOpenProject";
 import mochiMark from "../assets/mochi-mark.png";
 import GpuWarning from "../components/GpuWarning";
 import CachePanel from "../components/CachePanel";
+import ModelsPanel from "../components/ModelsPanel";
 import BatchExportDialog from "../components/BatchExportDialog";
 
 export default function Home() {
@@ -21,6 +22,17 @@ export default function Home() {
     commands.appVersion().then(setVersion);
   }, []);
   const { open, dialog } = useOpenProject();
+  // R15 (v2): lịch quay đã lỡ (máy ngủ / app tắt / đang quay khác / không bắt đầu được) — báo, không quay bù.
+  const [missed, setMissed] = useState<MissedSchedule | null>(null);
+  useEffect(() => {
+    commands.scheduleTakeMissed().then((m) => m && setMissed(m));
+    const un = events.scheduleEvent.listen((e) => {
+      if (e.payload.type === "missed") commands.scheduleTakeMissed().then((m) => m && setMissed(m));
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
 
   useEffect(() => {
     commands.recentProjects().then(setRecent);
@@ -47,6 +59,17 @@ export default function Home() {
           </select>
         </label>
       </div>
+      {missed && (
+        <div className="warn-box row" role="alert">
+          <span>
+            {t("record.scheduleMissed", { at: new Date(missed.atMs).toLocaleString() })}{" "}
+            {missed.reason.kind === "failed" ? missed.reason.detail : t(`record.missed_${missed.reason.kind}`)}
+          </span>
+          <button className="link-btn" onClick={() => setMissed(null)}>
+            ✕
+          </button>
+        </div>
+      )}
       <div className="row">
         <button className="primary" onClick={() => navigate("/record")}>
           ● {t("home.newRecording")}
@@ -125,6 +148,7 @@ export default function Home() {
         </ul>
       )}
       <CachePanel />
+      <ModelsPanel />
       {dialog}
     </div>
   );

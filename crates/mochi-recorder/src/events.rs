@@ -62,6 +62,10 @@ pub enum RecorderWarning {
     PipelineFailed { detail: String },
     /// R10 (v1): không thu riêng được tiếng app (Windows quá cũ / app không cho) → thu âm thanh hệ thống.
     AppAudioUnavailable,
+    /// R15 (v2): đủ thời lượng đã đặt → đã tự dừng và lưu.
+    AutoStopped { minutes: u32 },
+    /// R15 (v2): không có thao tác / tiếng nói trong N phút → đã tự tạm dừng, chờ người dùng chọn.
+    IdlePaused { minutes: u32 },
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]

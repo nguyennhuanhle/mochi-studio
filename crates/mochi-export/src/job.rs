@@ -110,6 +110,8 @@ pub async fn run(job: &ExportJob, cancel: &AtomicBool, on_msg: &mut dyn FnMut(Ch
         ExportFormat::M4a => ctx.audio_only(&partial, false).await,
         ExportFormat::Webm => ctx.webm(&partial).await.map(|()| "libvpx-vp9".to_string()),
         ExportFormat::Mp3 => ctx.audio_only(&partial, true).await,
+        ExportFormat::Webp => ctx.animated(&partial, "libwebp_anim", "webp").await,
+        ExportFormat::Avif => ctx.animated(&partial, "libsvtav1", "avif").await,
     };
     let encoder = match result {
         Ok(e) => e,
@@ -247,6 +249,16 @@ impl Ctx<'_> {
         )
         .map_err(ExportError::internal)?;
         let mut aac = if has_audio { Some(AACEncoder::init(audio_info, &mut out).map_err(ExportError::internal)?) } else { None };
+        // X09 (v2): chương từ marker (mili giây tính từ đầu đoạn xuất).
+        if s.chapters {
+            let intro = if s.chapter_intro.trim().is_empty() { "Intro" } else { s.chapter_intro.trim() };
+            let list = crate::chapters::from_markers(&self.job.project, self.range, intro);
+            for (i, c) in list.chapters.iter().enumerate() {
+                let ms = |t: Ticks| (t.secs() * 1000.0).round() as i64;
+                out.add_chapter(i as i64, ffmpeg::Rational::new(1, 1000), ms(c.start), ms(c.end), &c.title)
+                    .map_err(ExportError::internal)?;
+            }
+        }
         let mut opts = ffmpeg::Dictionary::new();
         opts.set("movflags", "+faststart");
         out.write_header_with(opts).map_err(ExportError::internal)?;
@@ -415,6 +427,33 @@ impl Ctx<'_> {
         }
         out.write_trailer().map_err(ExportError::internal)?;
         Ok(())
+    }
+
+    /// X10 (v2): WebP động (nền trong suốt) / AVIF động, lặp vô hạn, không tiếng.
+    async fn animated(&mut self, partial: &Path, encoder: &str, muxer: &str) -> Result<String, ExportError> {
+        let s = self.job.settings.clone();
+        let (w, h) = (self.width, self.height);
+        let dir = partial.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let mut out = ffmpeg::format::output_as(partial, muxer).map_err(|e| ExportError::NotWritable { dir: dir.clone() }.log(e))?;
+        let q = if encoder == "libwebp_anim" { s.quality.webp_quality() } else { s.quality.avif_crf() };
+        let mut video = VideoEncoder::open_image(&mut out, encoder, w, h, s.fps, q)
+            .map_err(|message| ExportError::Encoder { message, hardware: false })?;
+        let mut opts = ffmpeg::Dictionary::new();
+        opts.set("loop", "0");
+        out.write_header_with(opts).map_err(ExportError::internal)?;
+        self.renderer.set_transparent(encoder == "libwebp_anim");
+        (self.on_msg)(ChildMsg::Started { encoder: encoder.into(), hardware: false, width: w, height: h, frames: self.frames });
+        let started = Instant::now();
+        let mut last = Instant::now() - Duration::from_secs(1);
+        for i in 0..self.frames {
+            self.check(i, &dir, std::fs::metadata(partial).map(|m| m.len()).unwrap_or(0))?;
+            let rgba = self.frame_rgba(i).await;
+            video.push_rgba(&rgba, i as i64, &mut out).map_err(|message| ExportError::Encoder { message, hardware: false })?;
+            self.progress(i, started, &mut last);
+        }
+        video.finish(&mut out).map_err(|message| ExportError::Encoder { message, hardware: false })?;
+        out.write_trailer().map_err(ExportError::internal)?;
+        Ok(encoder.to_string())
     }
 
     async fn gif(&mut self, partial: &Path) -> Result<(), ExportError> {

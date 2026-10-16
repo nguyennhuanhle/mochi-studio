@@ -43,6 +43,8 @@ pub fn settings(output: &Path) -> ExportSettings {
         overwrite: false,
         allow_black_fill: false,
         subtitles: true,
+        chapters: false,
+        chapter_intro: String::new(),
     }
 }
 

@@ -69,13 +69,14 @@ impl Source {
         exact: bool,
         fx: Option<&RecordingFx>,
         canvas: (u32, u32),
+        window: Option<(Ticks, Ticks)>,
     ) -> Option<GpuFrame> {
         match self {
             Source::Video(v) => v.frame(gpu, t.secs(), exact).await,
             Source::Polished(layer) => {
                 let default_fx = RecordingFx::default();
                 layer
-                    .frame(fx.unwrap_or(&default_fx), canvas, t)
+                    .frame(fx.unwrap_or(&default_fx), canvas, t, window)
                     .await
                     .map_err(|e| tracing::debug!("cap layer: {e:#}"))
                     .ok()

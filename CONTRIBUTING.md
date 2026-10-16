@@ -51,7 +51,7 @@ Do not run `cargo clean` or delete `target/` itself: `target/native-deps` holds 
 - **No network access.** Do not add dependencies that can talk to the network or send telemetry. `deny.toml` enforces this, so don't weaken it.
 - **Vendored Cap code** (`vendor/cap/`): keep changes minimal. Mark every change with a `// [MOCHI]` comment and add a row to [`vendor/cap/PROVENANCE.md`](vendor/cap/PROVENANCE.md). This keeps upstream updates manageable.
 - **User-facing text** goes through i18n. Add every new key to both `apps/desktop/src/i18n/en.json` and `apps/desktop/src/i18n/vi.json`.
-- **Tauri commands** are exported to TypeScript with `tauri-specta`. Running the app in dev mode regenerates `apps/desktop/src/bindings.ts`; commit the regenerated file.
+- **Tauri commands** are exported to TypeScript with `tauri-specta`. Running the app in dev mode regenerates `apps/desktop/src/bindings.ts`, or run `target/debug/mochi-desktop.exe --export-bindings apps/desktop/src/bindings.ts` after a debug build; commit the regenerated file.
 - **Changed dependencies:** run `python scripts/third_party_crates.py` to refresh `legal/third-party-crates.txt`.
 - **Language:** many existing code comments are in Vietnamese. New comments may be in English or Vietnamese. Identifiers, commit messages and pull request descriptions should be in English.
 

@@ -1,0 +1,161 @@
+//! E17 / E18 (v2): "Tìm đoạn thừa" — phân tích nền (khoảng lặng, từ đệm, đoạn gõ phím / đứng yên) trả
+//! về danh sách đề xuất để người dùng duyệt; áp dụng bằng op `editRanges` (một bước hoàn tác).
+//! Luật Hệ thống: không phân tích nặng trong lúc quay → đứng chờ tới khi dừng quay (S10).
+
+use crate::editor_app::EditorAppState;
+use mochi_analysis::{Suggestion, activity};
+use mochi_project::{MediaKind, Ticks};
+use serde::{Deserialize, Serialize};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use tauri::{AppHandle, Manager};
+use tauri_specta::Event;
+
+#[derive(Debug, Clone, Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisProgress {
+    /// "audio" | "speech" | "screen"
+    pub stage: String,
+    pub pct: f32,
+}
+
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisOptions {
+    pub silences: bool,
+    /// Khoảng lặng ngắn nhất (giây) và phần chừa lại mỗi đầu.
+    pub min_silence: f64,
+    pub keep_pad: f64,
+    pub fillers: bool,
+    pub speedups: bool,
+    /// Đoạn đứng yên ngắn nhất (giây).
+    pub min_idle: f64,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisResult {
+    pub suggestions: Vec<Suggestion>,
+    /// Project có phụ đề (từ đệm cần phụ đề có mốc từng chữ).
+    pub has_words: bool,
+    /// Có bản quay nào ghi phím không (đoạn gõ phím cần dữ liệu phím).
+    pub has_keys: bool,
+    pub has_recordings: bool,
+}
+
+static CANCEL: std::sync::LazyLock<Arc<AtomicBool>> = std::sync::LazyLock::new(|| Arc::new(AtomicBool::new(false)));
+
+#[tauri::command]
+#[specta::specta]
+pub fn analysis_cancel() {
+    CANCEL.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn analysis_suggest(app: AppHandle, options: AnalysisOptions) -> Result<AnalysisResult, String> {
+    let state = app.state::<EditorAppState>();
+    let (project, paths) = state
+        .with_session(|s| {
+            let p = s.project().clone();
+            let paths: std::collections::HashMap<String, std::path::PathBuf> =
+                p.media.iter().filter_map(|x| s.media_path(&x.id).map(|path| (x.id.clone(), path))).collect();
+            (p, paths)
+        })
+        .ok_or("chưa mở project")?;
+    CANCEL.store(false, Ordering::Relaxed);
+    let hold = crate::captions_app::recording_flag();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let emit = |stage: &str, pct: f32| {
+            let _ = AnalysisProgress { stage: stage.into(), pct }.emit(&handle);
+        };
+        let cancelled = || CANCEL.load(Ordering::Relaxed);
+        let end = mochi_export::settings::duration_of(&project);
+        let total = end.secs();
+        let mut out = Vec::new();
+
+        // Tiếng nói trên toàn timeline (đúng bộ trộn của preview / xuất).
+        let need_speech = options.silences || options.speedups || options.fillers;
+        let speech = if need_speech {
+            emit("audio", 0.0);
+            let mixer = mochi_preview::OfflineMixer::new(Arc::new(project.clone()), &paths);
+            let samples = (end.0 / mochi_preview::OfflineMixer::TICKS_PER_SAMPLE).max(0) as usize;
+            let mut pcm48 = vec![0f32; samples * 2];
+            let chunk = mochi_preview::OfflineMixer::RATE as usize * 10;
+            let mut at = 0usize;
+            while at < samples {
+                if cancelled() {
+                    return Err("cancelled".to_string());
+                }
+                if hold.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    continue;
+                }
+                let n = chunk.min(samples - at);
+                mixer.fill(Ticks(at as i64 * mochi_preview::OfflineMixer::TICKS_PER_SAMPLE), &mut pcm48[at * 2..(at + n) * 2]);
+                at += n;
+                emit("audio", at as f32 / samples.max(1) as f32 * 100.0);
+            }
+            let pcm16 = mochi_captions::to_16k_mono(&pcm48);
+            drop(pcm48);
+            let probs = mochi_analysis::vad::speech_probs(&pcm16, &CANCEL, &hold, |p| emit("speech", p)).map_err(|e| e.to_string())?;
+            mochi_analysis::vad::speech_segments(&probs, 0.3)
+        } else {
+            vec![]
+        };
+
+        // Bản quay: thao tác chuột / phím, đoạn gõ phím, màn hình đứng yên (đổi sang thời gian timeline).
+        let recordings: Vec<_> = project.media.iter().filter(|m| m.kind == MediaKind::Recording && project.clips.iter().any(|c| c.media_id.as_deref() == Some(&m.id))).collect();
+        let (mut busy, mut typing, mut still, mut has_keys) = (vec![], vec![], vec![], false);
+        if options.silences || options.speedups {
+            for (i, m) in recordings.iter().enumerate() {
+                let Some(dir) = paths.get(&m.id) else { continue };
+                emit("screen", i as f32 / recordings.len().max(1) as f32 * 100.0);
+                while hold.load(Ordering::Relaxed) && !cancelled() {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+                match activity::analyze(dir, &CANCEL) {
+                    Ok(a) => {
+                        has_keys |= a.has_keys;
+                        busy.extend(mochi_analysis::to_timeline(&project, &m.id, &a.busy));
+                        typing.extend(mochi_analysis::to_timeline(&project, &m.id, &a.typing));
+                        let quiet = activity::subtract(&a.still, &a.busy);
+                        still.extend(mochi_analysis::to_timeline(&project, &m.id, &quiet));
+                    }
+                    Err(e) if cancelled() => return Err(e.to_string()),
+                    Err(e) => tracing::warn!("phân tích {} lỗi: {e:#}", m.name),
+                }
+            }
+        }
+        let busy = activity::merge(busy);
+
+        if options.silences {
+            for mut s in mochi_analysis::silences(&speech, total, options.min_silence, options.keep_pad) {
+                // Khoảng lặng mà trên màn hình vẫn có thao tác → không chọn sẵn (có thể đang trình diễn).
+                if mochi_analysis::overlaps(&busy, s.start.secs(), s.end.secs()) {
+                    s.checked = false;
+                    s.note = Some("activity".into());
+                }
+                out.push(s);
+            }
+        }
+        if options.fillers {
+            out.extend(mochi_analysis::fillers::find(&project.captions, &speech));
+        }
+        if options.speedups {
+            out.extend(mochi_analysis::speedups(&activity::merge(typing), &activity::merge(still), &speech, options.min_idle));
+        }
+        out.sort_by_key(|s| s.start);
+        Ok(AnalysisResult {
+            suggestions: out,
+            has_words: project.captions.iter().any(|c| !c.words.is_empty()),
+            has_keys,
+            has_recordings: !recordings.is_empty(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

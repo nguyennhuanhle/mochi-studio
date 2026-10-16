@@ -12,6 +12,7 @@ import {
   type ProjectView,
   type Rejected,
   type Ticks,
+  type ClipContent,
 } from "../bindings";
 import Dialog from "../components/Dialog";
 import Inspector from "../components/Inspector";
@@ -23,6 +24,9 @@ import ExportDialog from "../components/ExportDialog";
 import MarkersDialog from "../components/MarkersDialog";
 import CaptionsDialog from "../components/CaptionsDialog";
 import BrandDialog from "../components/BrandDialog";
+import CommandPalette, { type PaletteCommand } from "../components/CommandPalette";
+import CutReviewDialog from "../components/CutReviewDialog";
+import TranscriptPanel from "../components/TranscriptPanel";
 import { brandFont } from "../lib/brand";
 import SaveFailedDialog from "../components/SaveFailedDialog";
 import RecoveredDialog from "../components/RecoveredDialog";
@@ -68,6 +72,11 @@ export default function Editor() {
   const [showMarkers, setShowMarkers] = useState(false);
   const [showBrand, setShowBrand] = useState(false);
   const [showCaptions, setShowCaptions] = useState(false);
+  // E22 (v2): bảng lệnh Ctrl+K.
+  const [palette, setPalette] = useState(false);
+  // E16 (v2): bảng transcript thay chỗ bảng thuộc tính; E17 / E18: hộp thoại "Tìm đoạn thừa".
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [showCuts, setShowCuts] = useState(false);
   const [packing, setPacking] = useState<{ done: number; total: number } | null>(null);
   const [closeError, setCloseError] = useState<EditorError | null>(null);
   const viewRef = useRef(view);
@@ -251,6 +260,11 @@ export default function Editor() {
   // Phím tắt.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((p) => !p);
+        return;
+      }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const ctrl = e.ctrlKey || e.metaKey;
@@ -369,6 +383,138 @@ export default function Editor() {
   if (!view) return <div className="page muted">…</div>;
   const duration = view.duration;
 
+  // E10: lớp phủ mới tại đầu phát — dùng chung cho thanh công cụ và bảng lệnh Ctrl+K.
+  type OverlayKind = "text" | "blur" | "callout" | "spotlight" | "rectangle" | "ellipse" | "arrow" | "line";
+  const overlayContent = (kind: OverlayKind): ClipContent => {
+    switch (kind) {
+      case "text":
+        return { type: "text", text: t("polish.defaultText"), font: brandFont(), sizePx: 56, color: "#FFFFFF", background: "#1D1B26CC" };
+      case "blur":
+        return { type: "blur", x: 0.35, y: 0.35, width: 0.3, height: 0.3, pixelate: true, strength: 0.6 };
+      case "callout":
+        return { type: "callout", text: t("callout.default"), font: brandFont(), sizePx: 40, color: "#1D1B26", background: "#FFD54A", tailX: 0.35, tailY: 0.65 };
+      case "spotlight":
+        return { type: "spotlight", x: 0.3, y: 0.25, width: 0.4, height: 0.5, ellipse: true, dim: 0.65 };
+      default: {
+        const line = kind === "arrow" || kind === "line";
+        return {
+          type: "shape",
+          shape: kind,
+          x0: line ? 0.3 : 0.4,
+          y0: line ? 0.7 : 0.35,
+          x1: line ? 0.5 : 0.6,
+          y1: line ? 0.5 : 0.65,
+          stroke: "#E2557B",
+          strokeWidth: 8,
+          fill: null,
+        };
+      }
+    }
+  };
+  const addOverlay = (kind: OverlayKind) =>
+    apply({ op: "addOverlay", content: overlayContent(kind), start: playhead, duration: 3 * TICKS_PER_SECOND, trackId: null });
+
+  // X08: lưu khung hình hiện tại thành PNG (hỏi nơi lưu); X11: `copy` = copy ảnh thẳng vào clipboard.
+  const saveFrame = async (copy: boolean) => {
+    if (copy) {
+      const c = await commands.playerCopyFrame();
+      return c.status === "ok" ? showToast(t("editor.frameCopied")) : showError(t(c.error === "busy" ? "export.copyBusy" : "export.copyFailed"));
+    }
+    const name = `${view.project.name}-${formatTimecode(playhead).replace(/[:.]/g, "-")}.png`;
+    const r = await commands.playerSaveFrame(name);
+    if (r.status === "error") return showError(r.error);
+    if (r.data) showToast(t("editor.frameSaved", { path: r.data }));
+  };
+
+  const setIn = () => {
+    const at = playheadRef.current;
+    setInOut((r) => ({ start: at, end: r.end !== null && r.end > at ? r.end : null }));
+  };
+  const setOut = () => {
+    const at = playheadRef.current;
+    setInOut((r) => ({ start: r.start !== null && r.start < at ? r.start : null, end: at }));
+  };
+  const addMarkerHere = () => {
+    const n = (view.project.markers?.length ?? 0) + 1;
+    apply({ op: "addMarker", at: playheadRef.current, label: `Marker ${n}` });
+  };
+  const regenerateZoom = async (clipId: string) => {
+    const r = await commands.timelineRegenerateZoom(clipId);
+    if (r.status === "ok") setView(r.data);
+    else showError(editorErrorMessage(t, r.error));
+  };
+  const selectedClip = view.project.clips.find((c) => c.id === selected) ?? null;
+  const paletteCommands: PaletteCommand[] = [
+    { id: "play", label: t("palette.playPause"), shortcut: "Space", run: () => commands.playerToggle() },
+    { id: "start", label: t("palette.gotoStart"), shortcut: "Home", run: () => commands.playerSeek(0) },
+    { id: "stepBack", label: t("editor.stepBack"), shortcut: "←", run: () => commands.playerStep(-1) },
+    { id: "stepFwd", label: t("editor.stepFwd"), shortcut: "→", run: () => commands.playerStep(1) },
+    { id: "undo", label: t("editor.undo"), shortcut: "Ctrl+Z", disabled: !view.canUndo, run: undo },
+    { id: "redo", label: t("editor.redo"), shortcut: "Ctrl+Y", disabled: !view.canRedo, run: redo },
+    { id: "save", label: t("editor.save"), shortcut: "Ctrl+S", run: save },
+    { id: "export", label: t("export.button"), shortcut: "Ctrl+E", run: () => setExporting(true) },
+    {
+      id: "split",
+      label: t("palette.split"),
+      shortcut: "S",
+      run: () => {
+        const c = targetClip();
+        if (c) apply({ op: "splitClip", clipId: c.id, at: playheadRef.current });
+      },
+    },
+    { id: "delete", label: t("palette.delete"), shortcut: "Del", disabled: !selected, run: () => selected && apply({ op: "deleteClips", clipIds: [selected], ripple: false }).then(() => setSelected(null)) },
+    { id: "ripple", label: t("palette.rippleDelete"), shortcut: "Shift+Del", disabled: !selected, run: () => selected && apply({ op: "deleteClips", clipIds: [selected], ripple: true }).then(() => setSelected(null)) },
+    { id: "in", label: t("palette.setIn"), shortcut: "I", run: setIn },
+    { id: "out", label: t("palette.setOut"), shortcut: "O", run: setOut },
+    { id: "clearRange", label: t("palette.clearRange"), shortcut: "X", run: () => setInOut({ start: null, end: null }) },
+    { id: "marker", label: t("palette.addMarker"), shortcut: "M", run: addMarkerHere },
+    { id: "markers", label: t("marker.title"), run: () => setShowMarkers(true) },
+    { id: "captions", label: t("captions.title"), run: () => setShowCaptions(true) },
+    { id: "transcript", label: t("transcript.title"), run: () => setShowTranscript(true) },
+    { id: "cuts", label: t("cuts.title"), run: () => setShowCuts(true) },
+    {
+      id: "cutRange",
+      label: t("palette.cutRange"),
+      disabled: inOut.start === null || inOut.end === null,
+      run: () =>
+        inOut.start !== null &&
+        inOut.end !== null &&
+        apply({ op: "editRanges", cuts: [{ start: inOut.start, end: inOut.end }], speedRanges: [], speed: 1 }).then((ok) => ok && setInOut({ start: null, end: null })),
+    },
+    { id: "brand", label: t("brand.title"), run: () => setShowBrand(true) },
+    { id: "text", label: t("polish.addText"), run: () => addOverlay("text") },
+    { id: "blur", label: t("polish.addBlur"), run: () => addOverlay("blur") },
+    { id: "callout", label: t("callout.add"), run: () => addOverlay("callout") },
+    { id: "spotlight", label: t("spotlight.add"), run: () => addOverlay("spotlight") },
+    ...(["rectangle", "ellipse", "arrow", "line"] as const).map((k) => ({
+      id: `shape-${k}`,
+      label: `${t("shape.add")}: ${t(`shape.${k}`)}`,
+      run: () => addOverlay(k),
+    })),
+    { id: "videoTrack", label: t("editor.addVideoTrack"), run: () => apply({ op: "addTrack", kind: "video" }) },
+    { id: "audioTrack", label: t("editor.addAudioTrack"), run: () => apply({ op: "addTrack", kind: "audio" }) },
+    { id: "import", label: t("palette.import"), run: async () => importPaths(await commands.pickMediaFiles()) },
+    { id: "frame", label: t("editor.saveFrame"), run: () => saveFrame(false) },
+    { id: "copyFrame", label: t("editor.copyFrame"), run: () => saveFrame(true) },
+    { id: "zoomIn", label: t("palette.zoomIn"), shortcut: "+", run: () => setPxPerSec((z) => Math.min(800, z * 1.25)) },
+    { id: "zoomOut", label: t("palette.zoomOut"), shortcut: "−", run: () => setPxPerSec((z) => Math.max(4, z / 1.25)) },
+    {
+      id: "regenZoom",
+      label: t("polish.regenerate"),
+      disabled: selectedClip?.content.type !== "recording",
+      run: () => selectedClip && regenerateZoom(selectedClip.id),
+    },
+    {
+      id: "home",
+      label: t("palette.home"),
+      run: async () => {
+        const r = await commands.projectClose(false);
+        if (r.status === "error") setCloseError(r.error);
+        else navigate("/");
+      },
+    },
+  ];
+
   return (
     <div className="editor">
       <header className="editor-top">
@@ -453,16 +599,12 @@ export default function Editor() {
             <span className="timecode">
               {formatTimecode(playhead)} / {formatTimecode(duration)}
             </span>
-            <button
-              title={t("editor.saveFrame")}
-              onClick={async () => {
-                const name = `${view.project.name}-${formatTimecode(playhead).replace(/[:.]/g, "-")}.png`;
-                const r = await commands.playerSaveFrame(name);
-                if (r.status === "error") showError(r.error);
-                else if (r.data) showToast(t("editor.frameSaved", { path: r.data }));
-              }}
-            >
+            <button title={t("editor.saveFrame")} onClick={() => saveFrame(false)}>
               🖼
+            </button>
+            {/* X11 (v2): lưu khung hình rồi copy ảnh vào clipboard. */}
+            <button title={t("editor.copyFrame")} onClick={() => saveFrame(true)}>
+              📋
             </button>
             <span className="muted small">
               {/* Bộ đếm fps chỉ ở bản dev (số đo cho người phát triển). */}
@@ -486,6 +628,16 @@ export default function Editor() {
             </span>
           </div>
         </section>
+        {showTranscript ? (
+          <TranscriptPanel
+            captions={view.project.captions ?? []}
+            playhead={playhead}
+            apply={apply}
+            onSeek={(at) => commands.playerSeek(at)}
+            onOpenCaptions={() => setShowCaptions(true)}
+            onClose={() => setShowTranscript(false)}
+          />
+        ) : (
         <Inspector
           view={view}
           clipId={selected}
@@ -493,12 +645,9 @@ export default function Editor() {
           playhead={playhead}
           selectedZoom={selectedZoom}
           onSelectZoom={setSelectedZoom}
-          onRegenerateZoom={async (clipId) => {
-            const r = await commands.timelineRegenerateZoom(clipId);
-            if (r.status === "ok") setView(r.data);
-            else showError(editorErrorMessage(t, r.error));
-          }}
+          onRegenerateZoom={regenerateZoom}
         />
+        )}
       </div>
 
       <div className="editor-toolbar">
@@ -518,30 +667,10 @@ export default function Editor() {
           ⇤🗑
         </button>
         <span className="sep" />
-        <button
-          onClick={() =>
-            apply({
-              op: "addOverlay",
-              content: { type: "text", text: t("polish.defaultText"), font: brandFont(), sizePx: 56, color: "#FFFFFF", background: "#1D1B26CC" },
-              start: playhead,
-              duration: 3 * TICKS_PER_SECOND,
-              trackId: null,
-            })
-          }
-        >
+        <button onClick={() => addOverlay("text")}>
           {t("polish.addText")}
         </button>
-        <button
-          onClick={() =>
-            apply({
-              op: "addOverlay",
-              content: { type: "blur", x: 0.35, y: 0.35, width: 0.3, height: 0.3, pixelate: true, strength: 0.6 },
-              start: playhead,
-              duration: 3 * TICKS_PER_SECOND,
-              trackId: null,
-            })
-          }
-        >
+        <button onClick={() => addOverlay("blur")}>
           {t("polish.addBlur")}
         </button>
         {/* E10 (v1): hình khối, callout, spotlight. */}
@@ -551,25 +680,7 @@ export default function Editor() {
           aria-label={t("shape.add")}
           onChange={(e) => {
             const shape = e.target.value as "rectangle" | "ellipse" | "arrow" | "line";
-            if (!shape) return;
-            const line = shape === "arrow" || shape === "line";
-            apply({
-              op: "addOverlay",
-              content: {
-                type: "shape",
-                shape,
-                x0: line ? 0.3 : 0.4,
-                y0: line ? 0.7 : 0.35,
-                x1: line ? 0.5 : 0.6,
-                y1: line ? 0.5 : 0.65,
-                stroke: "#E2557B",
-                strokeWidth: 8,
-                fill: null,
-              },
-              start: playhead,
-              duration: 3 * TICKS_PER_SECOND,
-              trackId: null,
-            });
+            if (shape) addOverlay(shape);
           }}
         >
           <option value="">{t("shape.add")}</option>
@@ -579,30 +690,10 @@ export default function Editor() {
             </option>
           ))}
         </select>
-        <button
-          onClick={() =>
-            apply({
-              op: "addOverlay",
-              content: { type: "callout", text: t("callout.default"), font: brandFont(), sizePx: 40, color: "#1D1B26", background: "#FFD54A", tailX: 0.35, tailY: 0.65 },
-              start: playhead,
-              duration: 3 * TICKS_PER_SECOND,
-              trackId: null,
-            })
-          }
-        >
+        <button onClick={() => addOverlay("callout")}>
           {t("callout.add")}
         </button>
-        <button
-          onClick={() =>
-            apply({
-              op: "addOverlay",
-              content: { type: "spotlight", x: 0.3, y: 0.25, width: 0.4, height: 0.5, ellipse: true, dim: 0.65 },
-              start: playhead,
-              duration: 3 * TICKS_PER_SECOND,
-              trackId: null,
-            })
-          }
-        >
+        <button onClick={() => addOverlay("spotlight")}>
           {t("spotlight.add")}
         </button>
         <span className="sep" />
@@ -633,6 +724,12 @@ export default function Editor() {
         </button>
         <button onClick={() => setShowCaptions(true)} title={t("captions.title")}>
           💬 {view.project.captions?.length ?? 0}
+        </button>
+        <button className={showTranscript ? "on" : ""} onClick={() => setShowTranscript((v) => !v)} title={t("transcript.title")}>
+          📝
+        </button>
+        <button onClick={() => setShowCuts(true)} title={t("cuts.title")}>
+          ✂ {t("cuts.button")}
         </button>
         <span style={{ flex: 1 }} />
         <label className="row small">
@@ -705,6 +802,14 @@ export default function Editor() {
       />
 
       {exporting && <ExportDialog view={view} inOut={inOut} onClose={() => setExporting(false)} />}
+      {palette && <CommandPalette commands={paletteCommands} onClose={() => setPalette(false)} />}
+      {showCuts && (
+        <CutReviewDialog
+          apply={apply}
+          hasWords={(view.project.captions ?? []).some((c) => (c.words?.length ?? 0) > 0)}
+          onClose={() => setShowCuts(false)}
+        />
+      )}
       {showBrand && <BrandDialog onClose={() => setShowBrand(false)} />}
       {showCaptions && (
         <CaptionsDialog view={view} playhead={playhead} apply={apply} onClose={() => setShowCaptions(false)} onSeek={(at) => commands.playerSeek(at)} />

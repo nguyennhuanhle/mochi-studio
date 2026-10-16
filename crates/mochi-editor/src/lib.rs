@@ -406,7 +406,7 @@ impl EditorSession {
             .as_deref()
             .and_then(|m| self.media_path(m))
             .ok_or(ProjectError::NotFound)?;
-        let generated = mochi_project::autozoom::generate(&dir)
+        let generated = mochi_project::autozoom::generate_with(&dir, fx.zoom.ignore_stray_clicks)
             .map_err(|detail| ProjectError::Unsupported { detail })?;
         let mut fx = fx.clone();
         let manual: Vec<_> = fx.zoom.segments.iter().filter(|z| !z.auto).cloned().collect();

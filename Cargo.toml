@@ -119,12 +119,19 @@ opt-level = 2
 [profile.dev.package.cap-audio]
 opt-level = 2
 
+# E04 (v2): co giãn thời gian (C++ qua cc) — bản debug chậm ~10× nếu không tối ưu.
+[profile.dev.package.signalsmith-stretch]
+opt-level = 3
+
 [profile.release]
 panic = "unwind"
 codegen-units = 1
 lto = "thin"
 opt-level = "s"
 debug = "line-tables-only"
+
+[profile.release.package.signalsmith-stretch]
+opt-level = 3
 
 [patch.crates-io]
 cidre = { git = "https://github.com/CapSoftware/cidre", rev = "bf84b67079a8" }

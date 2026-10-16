@@ -729,7 +729,9 @@ impl Renderer {
             ClipContent::Recording { fx } => Some(fx),
             _ => None,
         };
-        source.frame(&self.gpu, src_t, exact, fx, (cw, ch)).await
+        // E20 (v2): con trỏ quay về vị trí đầu clip → renderer cần biết đoạn media của clip.
+        let window = fx.filter(|f| f.cursor.return_to_start).map(|_| (clip.source_in, clip.source_out));
+        source.frame(&self.gpu, src_t, exact, fx, (cw, ch), window).await
     }
 
     fn ensure_output(&mut self, w: u32, h: u32) -> wgpu::Texture {

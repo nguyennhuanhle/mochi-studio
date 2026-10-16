@@ -28,6 +28,8 @@ export default function CaptionsDialog(props: { view: ProjectView; playhead: Tic
   const [models, setModels] = useState<CaptionModel[]>([]);
   const [model, setModel] = useState("base");
   const [lang, setLang] = useState("auto");
+  // E17 (v2): giữ từ đệm ("ừm", "uh") trong phụ đề để "Tìm đoạn thừa" xóa được (cần chọn ngôn ngữ).
+  const [keepFillers, setKeepFillers] = useState(true);
   const [busy, setBusy] = useState<{ stage: string; pct: number } | null>(null);
   const [confirmDownload, setConfirmDownload] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export default function CaptionsDialog(props: { view: ProjectView; playhead: Tic
   async function generate() {
     setError(null);
     setBusy({ stage: "audio", pct: 0 });
-    const r = await commands.captionsGenerate(model, lang === "auto" ? null : lang);
+    const r = await commands.captionsGenerate(model, lang === "auto" ? null : lang, keepFillers && lang !== "auto");
     setBusy(null);
     if (r.status === "error") return setError(r.error);
     if (r.data.length === 0) return setError(t("captions.nothing"));
@@ -96,6 +98,10 @@ export default function CaptionsDialog(props: { view: ProjectView; playhead: Tic
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="check small" title={t("captions.keepFillersHint")}>
+              <input type="checkbox" checked={keepFillers && lang !== "auto"} disabled={lang === "auto" || !!busy} onChange={(e) => setKeepFillers(e.target.checked)} />
+              <span>{t("captions.keepFillers")}</span>
             </label>
             <button
               className="primary"

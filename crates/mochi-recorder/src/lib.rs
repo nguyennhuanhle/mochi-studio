@@ -12,6 +12,7 @@ mod error;
 mod events;
 pub mod finalize;
 mod follow;
+pub mod idle;
 pub mod meter;
 pub mod recovery;
 mod service;

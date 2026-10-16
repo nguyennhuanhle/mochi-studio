@@ -7,43 +7,38 @@ pub mod subtitles;
 use mochi_project::{Caption, CaptionWord, Ticks};
 use std::{
     path::{Path, PathBuf},
-    process::Command,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 
-/// Model whisper.cpp (đa ngôn ngữ — có tiếng Việt).
-#[derive(Debug, Clone, Copy, serde::Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelInfo {
-    pub id: &'static str,
-    pub file: &'static str,
-    #[specta(type = f64)]
-    pub bytes: u64,
-}
+/// Model whisper.cpp (đa ngôn ngữ — có tiếng Việt). Danh mục, tải và kiểm mã băm nằm ở `mochi-models`
+/// (S09); ở đây chỉ đổi tên ngắn "tiny" / "base" / "small" của UI sang mục trong danh mục.
+pub type ModelInfo = mochi_models::ModelInfo;
 
-pub const MODELS: [ModelInfo; 3] = [
-    ModelInfo { id: "tiny", file: "ggml-tiny.bin", bytes: 77_691_713 },
-    ModelInfo { id: "base", file: "ggml-base.bin", bytes: 147_951_465 },
-    ModelInfo { id: "small", file: "ggml-small.bin", bytes: 487_601_967 },
-];
+pub const MODEL_IDS: [&str; 3] = ["tiny", "base", "small"];
 
-const BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
-
-pub fn model(id: &str) -> Option<ModelInfo> {
-    MODELS.iter().copied().find(|m| m.id == id)
+pub fn model(id: &str) -> Option<&'static ModelInfo> {
+    MODEL_IDS.contains(&id).then(|| mochi_models::get(&format!("whisper-{id}"))).flatten()
 }
 
 pub fn model_path(dir: &Path, m: &ModelInfo) -> PathBuf {
-    dir.join(m.file)
+    mochi_models::file_path(dir, &m.files[0])
 }
 
-/// Model đã có trên máy (đủ dung lượng, lệch ≤ 1 %).
+/// Model đã có trên máy (đúng dung lượng; mã băm kiểm bằng `verify` trước khi dùng).
 pub fn is_installed(dir: &Path, m: &ModelInfo) -> bool {
-    std::fs::metadata(model_path(dir, m)).is_ok_and(|md| (md.len() as f64 - m.bytes as f64).abs() <= m.bytes as f64 * 0.01)
+    mochi_models::is_installed(dir, m)
+}
+
+/// Kiểm SHA-256 trước khi phiên âm (sai → xóa tệp, báo tải lại).
+pub fn verify(dir: &Path, m: &ModelInfo) -> Result<(), String> {
+    mochi_models::verify(dir, m).map_err(|e| match e.as_str() {
+        "hash" => "tệp model bị hỏng (sai mã băm) — đã xóa, hãy tải lại".to_string(),
+        "missing" => "model chưa được tải".to_string(),
+        _ => e,
+    })
 }
 
 /// whisper.cpp được build với AVX2 / FMA / F16C; CPU thiếu → chạy sẽ chết ngay (SIGILL) → chặn trước.
@@ -61,43 +56,16 @@ pub fn cpu_supported() -> Result<(), String> {
     }
 }
 
-/// Tải model bằng `curl.exe` của Windows vào `dir` (tệp `.partial` rồi đổi tên). `progress(byte, tổng)`.
+/// Tải model bằng `curl.exe` của Windows vào `dir` (kiểm SHA-256). `progress(byte, tổng)`.
 /// Hủy giữa chừng → xóa tệp dở. Không có mạng → lỗi rõ ràng, phần còn lại của app vẫn chạy.
-pub fn download(dir: &Path, m: &ModelInfo, cancel: Arc<AtomicBool>, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let out = model_path(dir, m);
-    let partial = out.with_extension("bin.partial");
-    let _ = std::fs::remove_file(&partial);
-    let mut child = Command::new("curl.exe")
-        .args(["-L", "--fail", "--silent", "--show-error", "--retry", "2", "-o"])
-        .arg(&partial)
-        .arg(format!("{BASE_URL}{}", m.file))
-        .spawn()
-        .map_err(|e| format!("không chạy được curl.exe: {e}"))?;
-    let status = loop {
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = std::fs::remove_file(&partial);
-            return Err("đã hủy".into());
-        }
-        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
-            break s;
-        }
-        progress(std::fs::metadata(&partial).map(|m| m.len()).unwrap_or(0), m.bytes);
-        std::thread::sleep(Duration::from_millis(250));
-    };
-    if !status.success() {
-        let _ = std::fs::remove_file(&partial);
-        return Err("không tải được model (máy đang offline hoặc máy chủ không phản hồi)".into());
-    }
-    std::fs::rename(&partial, &out).map_err(|e| e.to_string())?;
-    if !is_installed(dir, m) {
-        let _ = std::fs::remove_file(&out);
-        return Err("tệp model tải về không đúng dung lượng".into());
-    }
-    progress(m.bytes, m.bytes);
-    Ok(out)
+pub fn download(dir: &Path, m: &ModelInfo, cancel: Arc<AtomicBool>, progress: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
+    mochi_models::download(dir, m, cancel, progress).map_err(|e| match e.as_str() {
+        "cancelled" => "đã hủy".to_string(),
+        "offline" => "không tải được model (máy đang offline hoặc máy chủ không phản hồi)".to_string(),
+        "hash" => "tệp model tải về bị hỏng (sai mã băm)".to_string(),
+        _ => e,
+    })?;
+    Ok(model_path(dir, m))
 }
 
 /// 48 kHz stereo xen kẽ → 16 kHz mono (lọc thông thấp FIR 7 kHz rồi lấy 1/3 mẫu).
@@ -132,25 +100,56 @@ pub fn to_16k_mono(stereo_48k: &[f32]) -> Vec<f32> {
 
 /// Phiên âm `pcm` (16 kHz mono) → phụ đề có thời gian từng chữ. `language` = "vi", "en"… hoặc None (tự nhận).
 /// `offset` cộng vào mọi mốc (vị trí của đoạn tiếng trên timeline).
+/// E17 (v2): lời nhắc đầu (initial prompt) chứa sẵn từ đệm — whisper vốn hay bỏ "ừm, à, uh"; có lời
+/// nhắc này thì giữ lại để có thể tự tìm và xóa. Chỉ dùng khi biết ngôn ngữ.
+pub fn filler_prompt(language: Option<&str>) -> Option<&'static str> {
+    match language {
+        Some("vi") => Some("Ừm, à, ờ… thì, ừ, kiểu như là… ờm, vậy đó."),
+        Some("en") => Some("Umm, uh, like, you know… hmm, er, so, uh, yeah."),
+        _ => None,
+    }
+}
+
 pub fn transcribe(
     model_file: &Path,
     pcm: &[f32],
     language: Option<&str>,
+    keep_fillers: bool,
     offset: Ticks,
     cancel: Arc<AtomicBool>,
     hold: Arc<AtomicBool>,
     progress: impl FnMut(i32) + 'static,
 ) -> Result<Vec<Caption>, String> {
     cpu_supported()?;
-    use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
-    let ctx = WhisperContext::new_with_params(model_file, WhisperContextParameters::default())
-        .map_err(|e| format!("không mở được model: {e}"))?;
+    use whisper_rs::{DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+    // E16 / E17 (v2): mốc thời gian từng chữ bằng DTW (căn theo attention của model) — chính xác hơn
+    // nhiều so với mốc mặc định (lệch cả giây quanh khoảng lặng), cần cho việc cắt theo chữ.
+    let name = model_file.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let preset = if name.contains("tiny") {
+        Some(DtwModelPreset::Tiny)
+    } else if name.contains("base") {
+        Some(DtwModelPreset::Base)
+    } else if name.contains("small") {
+        Some(DtwModelPreset::Small)
+    } else {
+        None
+    };
+    let mut cparams = WhisperContextParameters::default();
+    if let Some(model_preset) = preset {
+        cparams.dtw_parameters(DtwParameters { mode: DtwMode::ModelPreset { model_preset }, ..Default::default() });
+    }
+    let ctx = WhisperContext::new_with_params(model_file, cparams).map_err(|e| format!("không mở được model: {e}"))?;
     let mut state = ctx.create_state().map_err(|e| e.to_string())?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8) as i32;
     params.set_n_threads(threads);
     params.set_language(Some(language.unwrap_or("auto")));
     params.set_token_timestamps(true);
+    if keep_fillers && let Some(prompt) = filler_prompt(language) {
+        params.set_initial_prompt(prompt);
+        // Không dựa vào câu trước — giảm lặp / bịa chữ khi có lời nhắc (khuyến nghị cho bản giữ từ đệm).
+        params.set_no_context(true);
+    }
     params.set_print_progress(false);
     params.set_print_realtime(false);
     params.set_print_timestamps(false);
@@ -196,13 +195,27 @@ pub fn transcribe(
                 continue;
             }
             let d = tok.token_data();
+            // Có DTW → mốc của token là `t_dtw` (thời điểm token được nói); không có → t0.
+            let at = if d.t_dtw >= 0 { d.t_dtw } else { d.t0 };
             // Token bắt đầu bằng khoảng trắng = chữ mới; còn lại nối vào chữ trước (một từ nhiều token).
+            // E17 (v2): độ tin cậy của chữ = xác suất nhỏ nhất trong các token của nó.
             if piece.starts_with(' ') || words.is_empty() {
-                words.push(CaptionWord { start: cs(d.t0), end: cs(d.t1.max(d.t0)), text: piece.trim().to_string() });
+                words.push(CaptionWord { start: cs(at), end: cs(d.t1.max(at)), text: piece.trim().to_string(), p: Some(d.p) });
             } else if let Some(w) = words.last_mut() {
                 w.text.push_str(&piece);
-                w.end = cs(d.t1.max(d.t0));
+                w.end = cs(d.t1.max(at));
+                w.p = Some(w.p.map_or(d.p, |p| p.min(d.p)));
             }
+        }
+        // Mốc DTW là điểm bắt đầu nói của chữ; chữ kết thúc trước chữ kế tiếp (không trùm khoảng nghỉ dài).
+        for i in 0..words.len() {
+            let next = words.get(i + 1).map(|n| n.start);
+            let w = &mut words[i];
+            if let Some(n) = next {
+                w.end = Ticks(w.end.0.min(n.0).max(w.start.0));
+            }
+            // Một chữ hiếm khi dài quá 1,2 s.
+            w.end = Ticks(w.end.0.min((w.start + Ticks::from_secs(1.2)).0));
         }
         out.push(Caption {
             id: format!("cap-{}", out.len() + 1),
@@ -210,6 +223,7 @@ pub fn transcribe(
             end: cs(seg.end_timestamp().max(seg.start_timestamp() + 1)),
             text,
             words,
+            speaker: None,
         });
     }
     Ok(out)

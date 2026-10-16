@@ -10,7 +10,8 @@
     "back": "Back",
     "none": "None",
     "openFolder": "Open folder",
-    "openSettings": "Open settings"
+    "openSettings": "Open settings",
+    "cancelled": "Cancelled."
   },
   "home": {
     "newRecording": "New recording",
@@ -76,7 +77,22 @@
     "frameHint": "Untick to keep the full recorded frame. You can turn it on or off later in the editor.",
     "appAudioOnly": "Only this app's audio",
     "appAudioOnlyHint": "notifications and music from other apps stay out of the video",
-    "appAudioUnsupported": "requires Windows 10 version 2004 or later"
+    "appAudioUnsupported": "requires Windows 10 version 2004 or later",
+    "timingTitle": "Schedule and auto-stop",
+    "autoStop": "Stop after",
+    "idlePause": "Pause when idle for",
+    "minutes": "{{n}} min",
+    "idlePauseHint": "Pauses when there is no mouse / keyboard input and no speech on the mic for the chosen time. When you are back, choose to resume or stop.",
+    "schedule": "Start at",
+    "scheduleSet": "Schedule recording",
+    "scheduledAt": "Recording scheduled for {{at}} with the current setup.",
+    "scheduleCancel": "Cancel schedule",
+    "schedulePast": "The start time must be in the future.",
+    "scheduleFailed": "Could not save the schedule.",
+    "scheduleHint": "Mochi must be open at that time. If the computer sleeps or the app is closed, nothing is recorded late — you are told instead.",
+    "scheduleMissed": "Missed the recording scheduled for {{at}}:",
+    "missed_notRunning": "the computer was asleep or Mochi was not open.",
+    "missed_busy": "another recording was in progress."
   },
   "bar": {
     "pause": "Pause",
@@ -142,7 +158,9 @@
     "audioGap": "Audio dropped out for {{ms}} ms.",
     "pipelineFailed": "Recording hit an error — stopped and saved what was recorded.",
     "areaOutOfBounds": "The display changed resolution / scaling and the recording area is no longer inside it — paused. Stop and pick the area again.",
-    "appAudioUnavailable": "Couldn't capture this app's audio on its own — recording all system audio instead."
+    "appAudioUnavailable": "Couldn't capture this app's audio on its own — recording all system audio instead.",
+    "autoStopped": "Recorded for {{n}} minutes — stopped and saved.",
+    "idlePaused": "No activity for {{n}} minutes — paused. Resume or stop."
   },
   "device": {
     "microphone": "microphone",
@@ -223,7 +241,11 @@
     "removeTrackBody": "This track has {{count}} clip(s). Deleting the track also deletes them (you can undo with Ctrl+Z).",
     "removeTrackConfirm": "Delete track and clips",
     "saveFrame": "Save the current frame as a PNG image",
-    "frameSaved": "Image saved: {{path}}"
+    "frameSaved": "Image saved: {{path}}",
+    "keepPitch": "Preserve pitch",
+    "keepPitchHint": "Change speed without making the voice higher or lower",
+    "copyFrame": "Copy the current frame to the clipboard",
+    "frameCopied": "Frame copied to the clipboard."
   },
   "timelineError": {
     "notFound": "Item not found.",
@@ -332,7 +354,9 @@
     "bgKind": "Background type",
     "applyAll": "Apply background, cursor and webcam to {{n}} other recording(s)",
     "applyAllHint": "Copy this clip's background & frame, cursor and webcam settings to every other recording in the project (each recording keeps its own zooms).",
-    "font": "Font"
+    "font": "Font",
+    "ignoreStray": "Ignore stray clicks",
+    "ignoreStrayHint": "click \"Regenerate\" to apply"
   },
   "export": {
     "title": "Export video",
@@ -395,7 +419,16 @@
     "summaryAudio": "Audio only · {{secs}} s · about {{size}}",
     "subtitles": "Also save a .srt subtitle file next to the video",
     "webmAlpha": "transparent background",
-    "byMarkers": "One file per marker ({{n}} files)"
+    "byMarkers": "One file per marker ({{n}} files)",
+    "webpHint": "light animation, transparent background",
+    "avifHint": "lightest animation",
+    "warnAnim": "The animation is estimated at about {{size}} (over 50 MB). Try a lower fps or resolution, or a shorter range.",
+    "chapters": "Write chapters into the MP4 file (from {{n}} markers)",
+    "copyFile": "Copy file",
+    "copyFileHint": "Copy the file to the clipboard to paste into Explorer, Slack, Teams…",
+    "copied": "Copied to the clipboard.",
+    "copyBusy": "Another app is holding the clipboard. Try again.",
+    "copyFailed": "Could not copy to the clipboard."
   },
   "jobs": {
     "proxyQueued": "Waiting to build proxy",
@@ -608,7 +641,10 @@
     "magnifierZoom": "Magnification",
     "magnifierSize": "Lens size",
     "clickSound": "Click sound",
-    "clickVolume": "Click volume"
+    "clickVolume": "Click volume",
+    "tilt": "Tilt slightly while moving",
+    "returnToStart": "Return to start position at clip end",
+    "returnToStartHint": "for seamless loops"
   },
   "cam": {
     "layout": "Layout",
@@ -623,7 +659,8 @@
     "bg_remove": "Remove (AI)",
     "chroma": "Chroma key (green screen)",
     "chromaColor": "Key color",
-    "chromaTolerance": "Tolerance"
+    "chromaTolerance": "Tolerance",
+    "zoomScale": "Webcam size while zoomed"
   },
   "keys": {
     "title": "Keystrokes",
@@ -689,7 +726,9 @@
     "background": "Background behind text",
     "downloadTitle": "Download the speech recognition model?",
     "downloadBody": "The {{model}} model ({{size}}) is downloaded once from huggingface.co to transcribe on this computer. Only the model is downloaded; your audio is never sent anywhere.",
-    "downloadConfirm": "Download ({{size}})"
+    "downloadConfirm": "Download ({{size}})",
+    "keepFillers": "Keep filler words (um, uh)",
+    "keepFillersHint": "Keep \"um, uh\" in the captions so \"Find dead air\" can remove them. Pick a language (Vietnamese / English) first."
   },
   "batch": {
     "open": "Batch export…",
@@ -703,5 +742,85 @@
     "queued": "queued",
     "failed": "failed: {{code}}",
     "hint": "Each project becomes an export job in the queue (progress at the bottom). File name = project name."
+  },
+  "chapters": {
+    "intro": "Intro",
+    "title": "YouTube chapters",
+    "copy": "Copy for the YouTube description",
+    "tooFew": "YouTube needs at least 3 chapters (there are {{n}}).",
+    "tooShort": "Chapter \"{{title}}\" is only {{secs}} s long — YouTube needs at least 10 s per chapter.",
+    "stillMp4": "Chapters are still written into the MP4 file on export."
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Type to search commands… (Ctrl+K)",
+    "none": "No matching command.",
+    "playPause": "Play / pause",
+    "gotoStart": "Go to timeline start",
+    "split": "Split clip at playhead",
+    "delete": "Delete selected clip",
+    "rippleDelete": "Delete clip and close the gap",
+    "setIn": "Set in point (export range)",
+    "setOut": "Set out point (export range)",
+    "clearRange": "Clear in / out range",
+    "addMarker": "Add marker at playhead",
+    "import": "Import media…",
+    "zoomIn": "Zoom timeline in",
+    "zoomOut": "Zoom timeline out",
+    "home": "Close project, go home",
+    "cutRange": "Delete the in / out range on every track (close the gap)"
+  },
+  "models": {
+    "title": "Downloaded AI models",
+    "none": "No models downloaded yet.",
+    "remove": "Delete",
+    "note": "Models are only downloaded when you use a feature that needs one and agree; everything runs on this computer. After deleting, the app asks again next time.",
+    "feature_captions": "Captions (Whisper)",
+    "feature_speakers": "Speaker labels",
+    "feature_llm": "Title / chapter suggestions",
+    "feature_track": "Object tracking mask",
+    "feature_ocr": "Text recognition (OCR)"
+  },
+  "cuts": {
+    "title": "Find dead air",
+    "button": "Dead air",
+    "silences": "Silences",
+    "minSilence": "longer than (s)",
+    "keepPad": "keep at each end (s)",
+    "fillers": "Filler words (um, uh…)",
+    "needCaptions": "make captions first (with \"Keep filler words\")",
+    "speedups": "Speed up typing / idle parts",
+    "minIdle": "idle from (s)",
+    "speed": "speed",
+    "run": "Find",
+    "rerun": "Find again",
+    "apply": "Apply selected items",
+    "stage_audio": "Reading audio… {{pct}}%",
+    "stage_speech": "Detecting speech… {{pct}}%",
+    "stage_screen": "Looking at the screen… {{pct}}%",
+    "nothing": "Nothing found. The project is unchanged.",
+    "noKeys": "The recording has no keystroke data, so only idle screen parts can be found (turn on \"Record keystrokes\" to find typing).",
+    "kind_silence": "Silence",
+    "kind_filler": "Filler",
+    "kind_maybeFiller": "Maybe filler",
+    "kind_typing": "Typing",
+    "kind_idle": "Idle",
+    "note_activity": "screen activity",
+    "note_weak": "may be a real word",
+    "note_lowConfidence": "unclear",
+    "note_speech": "someone is talking",
+    "preview": "Listen to this part",
+    "summary": "Will cut {{cuts}} parts ({{cutSecs}} s in total) and speed up {{fast}} parts ×{{speed}} (saves {{saved}} s).",
+    "undoHint": "Applied as one step — press Ctrl+Z to undo. Source files are never changed."
+  },
+  "transcript": {
+    "title": "Transcript",
+    "empty": "No captions yet. Make captions to edit the video by text.",
+    "makeCaptions": "Make captions…",
+    "noWords": "These captions have no per-word timing (imported from SRT or edited by hand) — regenerate them to cut by words.",
+    "cut": "Delete selection",
+    "cutHint": "Cut the picture and sound of the selected words on every track (Delete)",
+    "selected": "{{n}} words · {{a}}–{{b}}",
+    "hint": "Click a word to jump there, Shift+click to select a range, Delete to cut. Double-click to fix spelling (captions only)."
   }
 }

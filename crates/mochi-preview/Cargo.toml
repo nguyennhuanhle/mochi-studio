@@ -19,6 +19,7 @@ tokio = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png"] }
 tracing = { workspace = true }
 wgpu = { workspace = true }
+signalsmith-stretch = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [

@@ -68,6 +68,8 @@ struct Session {
     activity: crate::activity::ActivityLog,
     /// R01 (v1): bám theo cửa sổ đang quay.
     follow: Option<crate::follow::Follow>,
+    /// R15 (v2): lần cuối mic có tiếng nói (None = không thu mic).
+    voice: Option<crate::idle::VoiceClock>,
 }
 
 #[derive(Default)]
@@ -192,8 +194,9 @@ impl RecorderService {
         std::fs::create_dir_all(recording_dir.parent().unwrap()).map_err(RecorderError::internal)?;
         std::fs::create_dir(&recording_dir).map_err(RecorderError::internal)?;
 
+        let voice = config.mic.as_ref().map(|_| crate::idle::VoiceClock::default());
         let result = self
-            .build_actor(&config, target, camera_info, &recording_dir)
+            .build_actor(&config, target, camera_info, &recording_dir, voice.clone())
             .await;
         let (actor, gate, mic_lock, camera_lock, tasks) = match result {
             Ok(v) => v,
@@ -224,6 +227,7 @@ impl RecorderService {
             tasks,
             activity: Default::default(),
             follow,
+            voice,
         })
     }
 
@@ -234,6 +238,7 @@ impl RecorderService {
         target: cap_recording::screen_capture::ScreenCaptureTarget,
         camera_info: Option<cap_camera::CameraInfo>,
         recording_dir: &Path,
+        voice: Option<crate::idle::VoiceClock>,
     ) -> Result<
         (
             studio_recording::ActorHandle,
@@ -298,6 +303,16 @@ impl RecorderService {
             .await
             .map_err(|e| device_error(DeviceKind::Microphone, e))?;
             tokio::time::sleep(Duration::from_millis(100)).await;
+            // R15 (v2): nghe mức mic để biết người quay còn nói (tự tạm dừng khi không có thao tác).
+            if let Some(voice) = voice.filter(|_| config.idle_pause_minutes > 0) {
+                let (tx, rx) = flume::bounded::<microphone::MicrophoneSamples>(64);
+                let _ = feed.ask(microphone::AddSender(tx)).await;
+                tasks.push(tokio::spawn(async move {
+                    while let Ok(s) = rx.recv_async().await {
+                        voice.feed(&s.data, s.format);
+                    }
+                }));
+            }
             let lock = Arc::new(
                 feed.ask(microphone::Lock)
                     .await
@@ -556,7 +571,7 @@ impl RecorderService {
         let mut disk_low_warned = false;
         loop {
             tokio::time::sleep(MONITOR_INTERVAL).await;
-            let (state, target, dir, root, elapsed, segments, mic_muted) = {
+            let (state, target, dir, root, elapsed, segments, mic_muted, auto_stop, idle_pause, voice) = {
                 let phase = self.inner.phase.lock().await;
                 let Phase::Active(s) = &*phase else { return };
                 (
@@ -567,6 +582,9 @@ impl RecorderService {
                     s.clock.elapsed(),
                     s.segments,
                     s.mic_muted,
+                    s.config.auto_stop_minutes,
+                    s.config.idle_pause_minutes,
+                    s.voice.clone(),
                 )
             };
 
@@ -599,6 +617,25 @@ impl RecorderService {
 
             if state != RecorderState::Recording {
                 continue;
+            }
+
+            // R15 (v2): tự dừng khi đủ thời lượng đã đặt.
+            if auto_stop > 0 && elapsed >= Duration::from_secs(auto_stop as u64 * 60) {
+                self.warn(RecorderWarning::AutoStopped { minutes: auto_stop });
+                let this = self.clone();
+                tokio::spawn(async move {
+                    let _ = this.stop().await;
+                });
+                return;
+            }
+            // R15 (v2): không chuột / phím VÀ (không mic, hoặc mic im) trong N phút → tạm dừng, chờ người dùng.
+            if idle_pause > 0 {
+                let limit = Duration::from_secs(idle_pause as u64 * 60);
+                let quiet = mic_muted || voice.as_ref().is_none_or(|v| v.silent_for() >= limit);
+                if crate::idle::input_idle() >= limit && quiet && self.pause().await.is_ok() {
+                    self.warn(RecorderWarning::IdlePaused { minutes: idle_pause });
+                    continue;
+                }
             }
 
             // Cửa sổ đang quay bị đóng/thu nhỏ → tự tạm dừng.

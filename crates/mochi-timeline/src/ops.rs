@@ -98,6 +98,9 @@ pub enum EditOp {
         fade_in: Option<Ticks>,
         fade_out: Option<Ticks>,
         muted: Option<bool>,
+        /// E04 (v2): giữ cao độ khi đổi tốc độ.
+        #[serde(default)]
+        keep_pitch: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
     SetClipTransform { clip_id: String, transform: Transform },
@@ -148,10 +151,24 @@ pub enum EditOp {
     /// E11: tách tiếng của clip hình ra một clip tiếng riêng (clip gốc bị tắt tiếng).
     #[serde(rename_all = "camelCase")]
     DetachAudio { clip_id: String },
+    /// E16–E18 (v2): cắt (`cuts`) và tăng tốc (`speed_ranges`, nhân tốc độ với `speed`) nhiều đoạn
+    /// timeline cùng lúc trên MỌI track không khóa, phần sau dồn lại (ripple); phụ đề, marker dời / co
+    /// theo. Một bước hoàn tác.
+    #[serde(rename_all = "camelCase")]
+    EditRanges { cuts: Vec<mochi_project::TimeRange>, speed_ranges: Vec<mochi_project::TimeRange>, speed: f64 },
 }
 
 pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), TimelineError> {
     match op {
+        EditOp::EditRanges { cuts, speed_ranges, speed } => {
+            let speed = if speed.is_finite() && *speed > 0.0 { *speed } else { 1.0 };
+            let speeds: &[mochi_project::TimeRange] = if (speed - 1.0).abs() < 1e-9 { &[] } else { speed_ranges };
+            let w = crate::warp::Warp::new(cuts, speeds, speed);
+            if w.is_empty() {
+                return Err(TimelineError::Invalid { detail: "không có đoạn nào để cắt / đổi tốc độ".into() });
+            }
+            crate::warp::apply(p, &w)?;
+        }
         EditOp::AddTrack { kind } => {
             let n = p.tracks.iter().filter(|t| t.kind == *kind).count() + 1;
             let name = match kind {
@@ -338,6 +355,7 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
             fade_in,
             fade_out,
             muted,
+            keep_pitch,
         } => {
             ensure_clip_unlocked(p, clip_id)?;
             let c = clip_mut(p, clip_id)?;
@@ -353,6 +371,9 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
             }
             if let Some(v) = muted {
                 c.muted = *v;
+            }
+            if let Some(v) = keep_pitch {
+                c.keep_pitch = *v;
             }
         }
         EditOp::SetKeyframes { clip_id, keyframes } => {
@@ -517,6 +538,7 @@ pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), Timelin
                 source_in: Ticks::ZERO,
                 source_out: len,
                 speed: 1.0,
+                keep_pitch: true,
                 volume_db: 0.0,
                 fade_in: Ticks::ZERO,
                 fade_out: Ticks::ZERO,
@@ -720,6 +742,7 @@ fn add_clip(p: &mut Project, media_id: &str, track_id: Option<&str>, start: Tick
         source_in: Ticks::ZERO,
         source_out: duration,
         speed: 1.0,
+        keep_pitch: true,
         volume_db: 0.0,
         fade_in: Ticks::ZERO,
         fade_out: Ticks::ZERO,
@@ -1159,5 +1182,75 @@ mod tests {
         let p = crate::apply(&p, &EditOp::RemoveTrack { track_id: overlay.clone() }).unwrap();
         assert!(p.tracks.iter().all(|t| t.id != overlay));
         assert!(p.clips.iter().all(|c| c.track_id != overlay));
+    }
+
+    /// Bản quay "a" 0–10 s + tiếng đã tách, chữ 4–6 s, phụ đề 3–6 s (4 chữ), marker ở 8 s.
+    fn warp_project() -> Project {
+        let mut p = mochi_project::new_project("t");
+        p.media = vec![recording("a")];
+        let v1 = p.tracks[0].id.clone();
+        let mut p = crate::apply(&p, &EditOp::AddClip { media_id: "a".into(), track_id: Some(v1), start: Ticks::ZERO }).unwrap();
+        let a = p.clips[0].id.clone();
+        p = crate::apply(&p, &EditOp::DetachAudio { clip_id: a }).unwrap();
+        let text = ClipContent::Text { text: "x".into(), font: String::new(), size_px: 40.0, color: "#FFFFFF".into(), background: None };
+        p = crate::apply(&p, &EditOp::AddOverlay { content: text, start: Ticks::from_secs(4.0), duration: Ticks::from_secs(2.0), track_id: None }).unwrap();
+        p = crate::apply(&p, &EditOp::AddMarker { at: Ticks::from_secs(8.0), label: "m".into() }).unwrap();
+        let w = |a: f64, b: f64, t: &str| mochi_project::CaptionWord { start: Ticks::from_secs(a), end: Ticks::from_secs(b), text: t.into(), p: None };
+        let cap = mochi_project::Caption {
+            id: "c".into(),
+            start: Ticks::from_secs(3.0),
+            end: Ticks::from_secs(6.0),
+            text: "một hai ba bốn".into(),
+            words: vec![w(3.0, 3.5, "một"), w(4.1, 4.4, "hai"), w(4.6, 4.9, "ba"), w(5.2, 5.8, "bốn")],
+            speaker: None,
+        };
+        crate::apply(&p, &EditOp::SetCaptions { captions: vec![cap] }).unwrap()
+    }
+
+    fn secs(t: Ticks) -> f64 {
+        (t.secs() * 1000.0).round() / 1000.0
+    }
+
+    #[test]
+    fn cut_ranges_ripples_every_track_and_captions() {
+        let p = warp_project();
+        let r = |a: f64, b: f64| mochi_project::TimeRange { start: Ticks::from_secs(a), end: Ticks::from_secs(b) };
+        let q = crate::apply(&p, &EditOp::EditRanges { cuts: vec![r(4.0, 5.0)], speed_ranges: vec![], speed: 1.0 }).unwrap();
+        // Hình và tiếng: [0,4) nguồn 0–4 + [4,9) nguồn 5–10 trên cả hai track.
+        for kind in [TrackKind::Video, TrackKind::Audio] {
+            let tid = q.tracks.iter().find(|t| t.kind == kind).unwrap().id.clone();
+            let mut cs: Vec<_> = q.clips.iter().filter(|c| c.track_id == tid).collect();
+            cs.sort_by_key(|c| c.start);
+            let got: Vec<_> = cs.iter().map(|c| (secs(c.start), secs(c.end()), secs(c.source_in))).collect();
+            assert_eq!(got, vec![(0.0, 4.0, 0.0), (4.0, 9.0, 5.0)], "{kind:?}");
+        }
+        // Chữ 4–6 → 4–5; marker 8 → 7; phụ đề mất chữ "hai", "ba" (nằm trong đoạn cắt).
+        let text = q.clips.iter().find(|c| matches!(c.content, ClipContent::Text { .. })).unwrap();
+        assert_eq!((secs(text.start), secs(text.end())), (4.0, 5.0));
+        assert_eq!(secs(q.markers[0].at), 7.0);
+        let c = &q.captions[0];
+        assert_eq!(c.text, "một bốn");
+        assert_eq!((secs(c.start), secs(c.end)), (3.0, 5.0));
+        assert_eq!(c.words.iter().map(|w| (secs(w.start), secs(w.end))).collect::<Vec<_>>(), vec![(3.0, 3.5), (4.2, 4.8)]);
+        // Track khóa có clip phía sau → từ chối, project giữ nguyên.
+        let mut locked = p.clone();
+        locked.tracks[0].locked = true;
+        assert!(matches!(crate::apply(&locked, &EditOp::EditRanges { cuts: vec![r(4.0, 5.0)], speed_ranges: vec![], speed: 1.0 }), Err(TimelineError::TrackLocked { .. })));
+    }
+
+    #[test]
+    fn speed_ranges_speeds_up_middle_piece_only() {
+        let p = warp_project();
+        let r = mochi_project::TimeRange { start: Ticks::from_secs(2.0), end: Ticks::from_secs(6.0) };
+        let q = crate::apply(&p, &EditOp::EditRanges { cuts: vec![], speed_ranges: vec![r], speed: 4.0 }).unwrap();
+        let v = q.tracks.iter().find(|t| t.kind == TrackKind::Video).unwrap().id.clone();
+        let mut cs: Vec<_> = q.clips.iter().filter(|c| c.track_id == v).collect();
+        cs.sort_by_key(|c| c.start);
+        let got: Vec<_> = cs.iter().map(|c| (secs(c.start), secs(c.end()), c.speed)).collect();
+        assert_eq!(got, vec![(0.0, 2.0, 1.0), (2.0, 3.0, 4.0), (3.0, 7.0, 1.0)]);
+        assert_eq!(secs(q.markers[0].at), 5.0);
+        // Vượt giới hạn tốc độ → từ chối.
+        let q2 = crate::apply(&q, &EditOp::EditRanges { cuts: vec![], speed_ranges: vec![mochi_project::TimeRange { start: Ticks::from_secs(2.0), end: Ticks::from_secs(3.0) }], speed: 2.0 });
+        assert!(q2.is_err());
     }
 }

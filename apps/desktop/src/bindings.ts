@@ -194,6 +194,29 @@ async regionPickerOpen(displayId: string) : Promise<Result<null, string>> {
 async regionPickerFinish(area: CaptureTarget | null) : Promise<void> {
     await TAURI_INVOKE("region_picker_finish", { area });
 },
+/**
+ * Đặt lịch (thay lịch cũ). Giờ hẹn phải ở tương lai.
+ */
+async scheduleSet(atMs: number, config: RecordingConfig) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("schedule_set", { atMs, config }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async scheduleClear() : Promise<void> {
+    await TAURI_INVOKE("schedule_clear");
+},
+async scheduleGet() : Promise<ScheduledRecording | null> {
+    return await TAURI_INVOKE("schedule_get");
+},
+/**
+ * Lần lỡ lịch chưa báo (rồi xóa) — trang chủ gọi khi mở.
+ */
+async scheduleTakeMissed() : Promise<MissedSchedule | null> {
+    return await TAURI_INVOKE("schedule_take_missed");
+},
 async projectOpen(dir: string) : Promise<Result<ProjectView, EditorError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("project_open", { dir }) };
@@ -413,6 +436,18 @@ async playerSaveFrame(defaultName: string) : Promise<Result<string | null, strin
 }
 },
 /**
+ * X11 (v2): copy khung hình hiện tại vào clipboard (không hỏi nơi lưu): ảnh tạm nằm trong bộ nhớ đệm
+ * của app, chỉ giữ ảnh của lần copy gần nhất.
+ */
+async playerCopyFrame() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("player_copy_frame") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * X07: đóng gói project đang mở + mọi media thành .zip. None = người dùng hủy hộp thoại.
  */
 async projectPack() : Promise<Result<PackResult | null, string>> {
@@ -474,9 +509,9 @@ async captionsDownload(model: string) : Promise<Result<null, string>> {
 /**
  * Phiên âm toàn bộ tiếng của timeline (đúng bộ trộn của preview / xuất) → phụ đề theo thời gian timeline.
  */
-async captionsGenerate(model: string, language: string | null) : Promise<Result<Caption[], string>> {
+async captionsGenerate(model: string, language: string | null, keepFillers: boolean) : Promise<Result<Caption[], string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("captions_generate", { model, language }) };
+    return { status: "ok", data: await TAURI_INVOKE("captions_generate", { model, language, keepFillers }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -534,6 +569,62 @@ async exportEstimate(settings: ExportSettings) : Promise<Result<ExportEstimate, 
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * X09 (v2): chương từ marker của project đang mở (cả project hoặc đoạn `range`) — văn bản dán vào
+ * mô tả YouTube + cảnh báo khi YouTube sẽ không nhận.
+ */
+async exportChapters(range: TimeRange | null, introTitle: string) : Promise<Result<ChapterList, ExportError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_chapters", { range, introTitle }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * X11: copy file (video / ảnh / bất kỳ) như "Copy" trong Explorer.
+ */
+async clipboardCopyFile(path: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clipboard_copy_file", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * X08 / C03: copy ảnh PNG — dán được như ảnh (PNG + DIB) hoặc như file.
+ */
+async clipboardCopyImage(path: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clipboard_copy_image", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async modelsList() : Promise<ModelStatus[]> {
+    return await TAURI_INVOKE("models_list");
+},
+async modelsRemove(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("models_remove", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async analysisSuggest(options: AnalysisOptions) : Promise<Result<AnalysisResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("analysis_suggest", { options }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async analysisCancel() : Promise<void> {
+    await TAURI_INVOKE("analysis_cancel");
 },
 async exportStart(settings: ExportSettings) : Promise<Result<ExportJobInfo, ExportError>> {
     try {
@@ -663,6 +754,7 @@ async devSnapshotCloseMain() : Promise<Result<null, string>> {
 
 
 export const events = __makeEvents__<{
+analysisProgress: AnalysisProgress,
 autosaveStatus: AutosaveStatus,
 cacheTrimmed: CacheTrimmed,
 captionsProgress: CaptionsProgress,
@@ -673,8 +765,10 @@ packProgress: PackProgress,
 playerStats: PlayerStats,
 playerTime: PlayerTime,
 recorderEventMsg: RecorderEventMsg,
-regionSelected: RegionSelected
+regionSelected: RegionSelected,
+scheduleEvent: ScheduleEvent
 }>({
+analysisProgress: "analysis-progress",
 autosaveStatus: "autosave-status",
 cacheTrimmed: "cache-trimmed",
 captionsProgress: "captions-progress",
@@ -685,7 +779,8 @@ packProgress: "pack-progress",
 playerStats: "player-stats",
 playerTime: "player-time",
 recorderEventMsg: "recorder-event-msg",
-regionSelected: "region-selected"
+regionSelected: "region-selected",
+scheduleEvent: "schedule-event"
 })
 
 /** user-defined constants **/
@@ -698,6 +793,29 @@ regionSelected: "region-selected"
  * Cửa sổ đang active đổi sang `app` / `title` tại giây `at`.
  */
 export type ActiveWindow = { at: number; app: string; title: string }
+export type AnalysisOptions = { silences: boolean; 
+/**
+ * Khoảng lặng ngắn nhất (giây) và phần chừa lại mỗi đầu.
+ */
+minSilence: number; keepPad: number; fillers: boolean; speedups: boolean; 
+/**
+ * Đoạn đứng yên ngắn nhất (giây).
+ */
+minIdle: number }
+export type AnalysisProgress = { 
+/**
+ * "audio" | "speech" | "screen"
+ */
+stage: string; pct: number }
+export type AnalysisResult = { suggestions: Suggestion[]; 
+/**
+ * Project có phụ đề (từ đệm cần phụ đề có mốc từng chữ).
+ */
+hasWords: boolean; 
+/**
+ * Có bản quay nào ghi phím không (đoạn gõ phím cần dữ liệu phím).
+ */
+hasKeys: boolean; hasRecordings: boolean }
 /**
  * E11 (v1): xử lý tiếng của clip (chạy trên máy, kết quả cache trong `cache/`).
  */
@@ -816,7 +934,12 @@ background: CameraBackground;
 /**
  * E08 (v1): chroma key (phông xanh).
  */
-chroma: ChromaKey }
+chroma: ChromaKey; 
+/**
+ * E20 (v2): cỡ webcam khi màn hình đang zoom, % cỡ thường (30–100; 100 = không thu nhỏ).
+ * Mặc định 70 = hành vi sẵn có của renderer Cap từ trước v2.
+ */
+zoomScale: number }
 export type CameraInfo = { id: string; name: string }
 export type CameraLayout = "pip" | "cameraOnly" | "split" | "floating"
 export type CameraShape = "rounded" | "circle" | 
@@ -828,7 +951,11 @@ export type Canvas = { width: number; height: number; fps: number }
 /**
  * E13: một dòng phụ đề. `words` (nếu có) cho phụ đề động hiện từng chữ.
  */
-export type Caption = { id: string; start: Ticks; end: Ticks; text: string; words?: CaptionWord[] }
+export type Caption = { id: string; start: Ticks; end: Ticks; text: string; words?: CaptionWord[]; 
+/**
+ * E25 (v2): người nói (1, 2, …) khi bật tách người nói.
+ */
+speaker?: number | null }
 export type CaptionModel = { id: string; bytes: number; installed: boolean }
 export type CaptionStyle = { 
 /**
@@ -851,7 +978,11 @@ y: number;
  * Phụ đề động: tô màu từng chữ đang nói.
  */
 animated: boolean; highlight: string }
-export type CaptionWord = { start: Ticks; end: Ticks; text: string }
+export type CaptionWord = { start: Ticks; end: Ticks; text: string; 
+/**
+ * E17 (v2): độ tin cậy của chữ (0–1, xác suất nhỏ nhất của các token) — chữ mờ / từ đệm.
+ */
+p?: number | null }
 /**
  * Tiến độ tải model / phiên âm (0–100).
  */
@@ -864,6 +995,32 @@ stage: string; pct: number }
  * Vùng quay (R01). Toạ độ `Area` là toạ độ LOGIC trên màn hình `display_id`, giống Cap.
  */
 export type CaptureTarget = { kind: "display"; id: string } | { kind: "window"; id: string } | { kind: "area"; displayId: string; x: number; y: number; width: number; height: number }
+/**
+ * Một chương; thời gian tính từ đầu đoạn xuất.
+ */
+export type Chapter = { start: Ticks; end: Ticks; title: string }
+export type ChapterList = { chapters: Chapter[]; 
+/**
+ * Văn bản để dán vào mô tả YouTube.
+ */
+text: string; 
+/**
+ * YouTube sẽ không nhận chương nếu danh sách này khác rỗng (chương trong MP4 vẫn ghi được).
+ */
+warnings: ChapterWarning[] }
+export type ChapterWarning = 
+/**
+ * Không có marker nào trong đoạn xuất.
+ */
+{ kind: "noMarkers" } | 
+/**
+ * Ít hơn 3 chương.
+ */
+{ kind: "tooFew"; count: number } | 
+/**
+ * Có chương ngắn hơn 10 giây.
+ */
+{ kind: "tooShort"; title: string; secs: number }
 /**
  * Tin nhắn từ tiến trình con (mỗi dòng stdout một JSON).
  */
@@ -895,7 +1052,12 @@ sourceIn: Ticks; sourceOut: Ticks;
 /**
  * 0.25–4 (E04).
  */
-speed: number; volumeDb: number; fadeIn: Ticks; fadeOut: Ticks; muted: boolean; transform: Transform | null; content: ClipContent; 
+speed: number; 
+/**
+ * E04 (v2): đổi tốc độ mà giữ nguyên cao độ giọng (co giãn thời gian). Tắt → tiếng nhanh / chậm
+ * kèm cao / trầm như băng cassette.
+ */
+keepPitch?: boolean; volumeDb: number; fadeIn: Ticks; fadeOut: Ticks; muted: boolean; transform: Transform | null; content: ClipContent; 
 /**
  * E04 (v1): freeze frame — clip đứng yên ở thời điểm này trong media (không tiếng).
  */
@@ -986,7 +1148,15 @@ magnifier: CursorMagnifier;
 /**
  * E06 (v1): tiếng "tách" mỗi lần click.
  */
-clickSound: ClickSound }
+clickSound: ClickSound; 
+/**
+ * E20 (v2): con trỏ nghiêng nhẹ theo hướng di chuyển.
+ */
+tilt: boolean; 
+/**
+ * E20 (v2): cuối clip, con trỏ trượt về vị trí lúc đầu clip để video lặp liền mạch.
+ */
+returnToStart: boolean }
 /**
  * R13 / E06: highlight con trỏ kiểu Camtasia — chỉ là hiệu ứng khi render (không dính vào bản quay).
  */
@@ -1082,7 +1252,7 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
 /**
  * `ripple` = dồn các clip phía sau trên cùng track vào chỗ trống.
  */
-{ op: "deleteClips"; clipIds: string[]; ripple: boolean } | { op: "setClipSpeed"; clipId: string; speed: number } | { op: "setClipAudio"; clipId: string; volumeDb: number | null; fadeIn: Ticks | null; fadeOut: Ticks | null; muted: boolean | null } | { op: "setClipTransform"; clipId: string; transform: Transform } | 
+{ op: "deleteClips"; clipIds: string[]; ripple: boolean } | { op: "setClipSpeed"; clipId: string; speed: number } | { op: "setClipAudio"; clipId: string; volumeDb: number | null; fadeIn: Ticks | null; fadeOut: Ticks | null; muted: boolean | null; keepPitch?: boolean | null } | { op: "setClipTransform"; clipId: string; transform: Transform } | 
 /**
  * E12 (v1): thay toàn bộ keyframe của clip (rỗng = bỏ keyframe, dùng transform tĩnh).
  */
@@ -1126,7 +1296,13 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
 /**
  * E11: tách tiếng của clip hình ra một clip tiếng riêng (clip gốc bị tắt tiếng).
  */
-{ op: "detachAudio"; clipId: string }
+{ op: "detachAudio"; clipId: string } | 
+/**
+ * E16–E18 (v2): cắt (`cuts`) và tăng tốc (`speed_ranges`, nhân tốc độ với `speed`) nhiều đoạn
+ * timeline cùng lúc trên MỌI track không khóa, phần sau dồn lại (ripple); phụ đề, marker dời / co
+ * theo. Một bước hoàn tác.
+ */
+{ op: "editRanges"; cuts: TimeRange[]; speedRanges: TimeRange[]; speed: number }
 export type EditorError = { code: "project"; error: ProjectError } | { code: "timeline"; error: TimelineError } | 
 /**
  * K-E4: media đang dùng trên timeline → cần xác nhận.
@@ -1190,7 +1366,15 @@ export type ExportFormat = "mp4" | "gif" |
 /**
  * X02 (v1): WebM (VP9 + Opus) giữ nền trong suốt.
  */
-"webm"
+"webm" | 
+/**
+ * X10 (v2): WebP động (libwebp), giữ nền trong suốt, không tiếng.
+ */
+"webp" | 
+/**
+ * X10 (v2): AVIF động (AV1 — SVT-AV1), không tiếng.
+ */
+"avif"
 export type ExportJobInfo = { jobId: string; state: JobState; output: string; projectName: string }
 export type ExportQuality = "standard" | "high" | "max"
 export type ExportSettings = { format: ExportFormat; 
@@ -1217,7 +1401,12 @@ allowBlackFill: boolean;
 /**
  * X05 (v1): ghi kèm phụ đề `.srt` cạnh file xuất (thời gian theo đoạn xuất).
  */
-subtitles?: boolean }
+subtitles?: boolean; 
+/**
+ * X09 (v2): ghi chương (từ marker) vào file MP4. `chapter_intro` = tên chương mở đầu tự thêm khi
+ * marker đầu không nằm ở đầu đoạn xuất.
+ */
+chapters?: boolean; chapterIntro?: string }
 export type ExportWarning = 
 /**
  * GIF ước tính quá lớn: gợi ý giảm fps / kích thước / độ dài.
@@ -1367,6 +1556,31 @@ export type MediaTaskError =
  * Lỗi thật (file hỏng…): UI đánh dấu trên media và cho thử lại.
  */
 { code: "failed"; message: string }
+export type MissedReason = 
+/**
+ * Máy ngủ / app tắt lúc tới giờ.
+ */
+{ kind: "notRunning" } | 
+/**
+ * Đang có phiên quay khác.
+ */
+{ kind: "busy" } | 
+/**
+ * Không bắt đầu được (ổ dưới 2 GB, thiết bị không có…).
+ */
+{ kind: "failed"; detail: string }
+export type MissedSchedule = { atMs: number; reason: MissedReason }
+export type ModelFile = { name: string; bytes: number }
+export type ModelInfo = { id: string; 
+/**
+ * Tính năng dùng model: "captions" (E13), "speakers" (E25), "llm" (E26), "track" (E28), "ocr" (E19).
+ */
+feature: string; 
+/**
+ * Giấy phép trọng số (hiện ở hộp thoại tải).
+ */
+license: string; files: ModelFile }
+export type ModelStatus = { info: ModelInfo; bytes: number; installed: boolean }
 /**
  * Điểm chuẩn hóa 0–1 theo khung.
  */
@@ -1505,7 +1719,15 @@ export type RecorderWarning =
 /**
  * R10 (v1): không thu riêng được tiếng app (Windows quá cũ / app không cho) → thu âm thanh hệ thống.
  */
-{ code: "appAudioUnavailable" }
+{ code: "appAudioUnavailable" } | 
+/**
+ * R15 (v2): đủ thời lượng đã đặt → đã tự dừng và lưu.
+ */
+{ code: "autoStopped"; minutes: number } | 
+/**
+ * R15 (v2): không có thao tác / tiếng nói trong N phút → đã tự tạm dừng, chờ người dùng chọn.
+ */
+{ code: "idlePaused"; minutes: number }
 export type RecordingConfig = { target: CaptureTarget; 
 /**
  * Tên mic (như trong danh sách thiết bị); None = không thu mic.
@@ -1539,7 +1761,16 @@ frame?: boolean;
 /**
  * R10 (v1): khi quay cửa sổ và bật âm thanh hệ thống — chỉ thu tiếng của app sở hữu cửa sổ.
  */
-appAudioOnly?: boolean }
+appAudioOnly?: boolean; 
+/**
+ * R15 (v2): tự dừng sau N phút quay (không tính lúc tạm dừng). 0 = tắt.
+ */
+autoStopMinutes?: number; 
+/**
+ * R15 (v2): tự tạm dừng khi không có chuột / phím và không có tiếng nói trên mic trong N phút.
+ * 0 = tắt (mặc định — luật KHÔNG THỂ của R15).
+ */
+idlePauseMinutes?: number }
 /**
  * Hiệu ứng gắn với clip quay (E05–E09). `mochi-render` dịch sang `cap_project::ProjectConfiguration`
  * để renderer của Cap vẽ. Giá trị mặc định = bộ "auto-polish" (R08).
@@ -1583,6 +1814,15 @@ export type RectArg = { x: number; y: number; width: number; height: number }
 export type RegionSelected = CaptureTarget | null
 export type Rejected = { path: string; reason: string }
 export type RelinkReport = { fixed: string[]; stillMissing: string[] }
+/**
+ * Báo UI: đã bắt đầu theo lịch, hoặc đã lỡ lịch.
+ */
+export type ScheduleEvent = { type: "started" } | { type: "missed"; missed: MissedSchedule }
+export type ScheduledRecording = { 
+/**
+ * Giờ bắt đầu, mili giây Unix (giờ máy).
+ */
+atMs: number; config: RecordingConfig }
 export type Settings = { hotkeys: Hotkeys; 
 /**
  * Thư mục lưu bản quay; None = `Videos\Mochi Studio`.
@@ -1615,8 +1855,53 @@ fxPresets: FxPreset[];
 /**
  * E14 (v1): theme thương hiệu — màu gợi ý cho ô màu, font mặc định cho chữ mới.
  */
-brand: BrandTheme }
+brand: BrandTheme; 
+/**
+ * R15 (v2): lịch quay đang chờ.
+ */
+schedule: ScheduledRecording | null; 
+/**
+ * R15 (v2): lần lỡ lịch chưa báo cho người dùng.
+ */
+missedSchedule: MissedSchedule | null }
 export type ShapeKind = "rectangle" | "ellipse" | "arrow" | "line"
+/**
+ * Một đề xuất cắt / tăng tốc trên timeline.
+ */
+export type Suggestion = { start: Ticks; end: Ticks; kind: SuggestionKind; 
+/**
+ * Chữ (từ đệm) hoặc ghi chú ngắn.
+ */
+label: string; 
+/**
+ * Mặc định có được chọn trong danh sách duyệt không.
+ */
+checked: boolean; 
+/**
+ * Ghi chú vì sao không chọn sẵn (vd. có thao tác trên màn hình trong khoảng lặng).
+ */
+note?: string | null }
+export type SuggestionKind = 
+/**
+ * Khoảng lặng (không có tiếng nói).
+ */
+"silence" | 
+/**
+ * Từ đệm chắc chắn ("ừm", "uh"…).
+ */
+"filler" | 
+/**
+ * Có thể là từ đệm ("à", "ừ" đứng riêng, chữ nghe không rõ) — mặc định không chọn.
+ */
+"maybeFiller" | 
+/**
+ * Đoạn đang gõ phím (E18).
+ */
+"typing" | 
+/**
+ * Màn hình đứng yên, không thao tác, không tiếng nói (E18).
+ */
+"idle"
 export type SystemAudioLevel = { 
 /**
  * Tên thiết bị phát mặc định (nguồn của "âm thanh hệ thống").
@@ -1693,7 +1978,11 @@ export type ZoomFx = { segments: ZoomSegment[]; speed: ZoomSpeed;
 /**
  * R08: lý do không tạo được zoom tự động lúc dừng quay (UI báo + cho thử lại).
  */
-autoError?: string | null }
+autoError?: string | null; 
+/**
+ * E20 (v2): khi sinh auto zoom, bỏ qua click đơn lẻ (không kèm gõ phím, không gần cụm thao tác khác).
+ */
+ignoreStrayClicks: boolean }
 export type ZoomSegment = { id: string; 
 /**
  * Thời gian TRONG MEDIA (source): trim/cắt/di chuyển clip thì zoom vẫn bám đúng hình.

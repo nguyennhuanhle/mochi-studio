@@ -69,12 +69,15 @@ export default function RecordingInspector(props: {
     spotlight: fx.cursor.spotlight ?? { enabled: false, size: 16, dim: 0.55 },
     magnifier: fx.cursor.magnifier ?? { enabled: false, zoom: 2, size: 16 },
     clickSound: fx.cursor.clickSound ?? { enabled: false, volume: 60 },
+    tilt: fx.cursor.tilt ?? false,
+    returnToStart: fx.cursor.returnToStart ?? false,
   };
   const setCursor = (patch: Partial<typeof cur>) => set((f) => ({ ...f, cursor: { ...f.cursor, ...cur, ...patch } }));
   const cam = {
     layout: fx.camera.layout ?? "pip",
     background: fx.camera.background ?? "keep",
     chroma: fx.camera.chroma ?? { enabled: false, color: "#00B140", tolerance: 30 },
+    zoomScale: fx.camera.zoomScale ?? 70,
   };
   const setCam = (patch: Partial<typeof cam>) => set((f) => ({ ...f, camera: { ...f.camera, ...cam, ...patch } }));
   const keys: KeysFx = fx.keys ?? { enabled: false, position: "bottomCenter", size: 50 };
@@ -201,6 +204,17 @@ export default function RecordingInspector(props: {
             {cur.clickSound.enabled && (
               <Slider label={t("cursor.clickVolume")} value={cur.clickSound.volume} min={0} max={100} format={(v) => `${Math.round(v)}%`} onCommit={(volume) => setCursor({ clickSound: { ...cur.clickSound, volume } })} />
             )}
+            {/* E20 (v2): nghiêng theo hướng di chuyển; quay về vị trí đầu để video lặp liền mạch. */}
+            <Check label={t("cursor.tilt")} checked={cur.tilt} onChange={(tilt) => setCursor({ tilt })} />
+            <Check
+              label={
+                <span title={t("cursor.returnToStartHint")}>
+                  {t("cursor.returnToStart")} <small className="muted">({t("cursor.returnToStartHint")})</small>
+                </span>
+              }
+              checked={cur.returnToStart}
+              onChange={(returnToStart) => setCursor({ returnToStart })}
+            />
           </>
         )}
       </Section>
@@ -281,6 +295,8 @@ export default function RecordingInspector(props: {
             )}
             <Slider label={t("polish.cameraSize")} value={fx.camera.size} min={10} max={50} format={(v) => `${Math.round(v)}%`} onCommit={(size) => set((f) => ({ ...f, camera: { ...f.camera, size } }))} />
             <Check label={t("polish.mirror")} checked={fx.camera.mirror} onChange={(mirror) => set((f) => ({ ...f, camera: { ...f.camera, mirror } }))} />
+            {/* E20 (v2): cỡ webcam khi màn hình đang zoom (100 % = không thu nhỏ). */}
+            <Slider label={t("cam.zoomScale")} value={cam.zoomScale} min={30} max={100} format={(v) => `${Math.round(v)}%`} onCommit={(zoomScale) => setCam({ zoomScale })} />
             {/* E08 (v1): bố cục, nền sau người (AI chạy trên máy), chroma key. */}
             <Select<CameraLayout>
               label={t("cam.layout")}
@@ -401,6 +417,16 @@ export default function RecordingInspector(props: {
             { value: "quick", label: t("polish.quick") },
           ]}
           onChange={(speed) => set((f) => ({ ...f, zoom: { ...f.zoom, speed } }))}
+        />
+        {/* E20 (v2): bỏ qua click lẻ khi sinh zoom tự động — áp dụng khi bấm "Sinh lại". */}
+        <Check
+          label={
+            <span>
+              {t("polish.ignoreStray")} <small className="muted">({t("polish.ignoreStrayHint")})</small>
+            </span>
+          }
+          checked={fx.zoom.ignoreStrayClicks ?? false}
+          onChange={(ignoreStrayClicks) => set((f) => ({ ...f, zoom: { ...f.zoom, ignoreStrayClicks } }))}
         />
         <div className="row wrap">
           <button

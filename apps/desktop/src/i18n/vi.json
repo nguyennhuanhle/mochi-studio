@@ -10,7 +10,8 @@
     "back": "Quay lại",
     "none": "Không",
     "openFolder": "Mở thư mục",
-    "openSettings": "Mở cài đặt"
+    "openSettings": "Mở cài đặt",
+    "cancelled": "Đã hủy."
   },
   "home": {
     "newRecording": "Quay mới",
@@ -76,7 +77,22 @@
     "frameHint": "Bỏ chọn để video giữ trọn khung hình đã quay. Bật / tắt lại được trong trình biên tập.",
     "appAudioOnly": "Chỉ thu tiếng của ứng dụng này",
     "appAudioOnlyHint": "thông báo, nhạc của app khác không lọt vào video",
-    "appAudioUnsupported": "cần Windows 10 bản 2004 trở lên"
+    "appAudioUnsupported": "cần Windows 10 bản 2004 trở lên",
+    "timingTitle": "Hẹn giờ và tự dừng",
+    "autoStop": "Tự dừng sau",
+    "idlePause": "Tự tạm dừng khi không thao tác",
+    "minutes": "{{n}} phút",
+    "idlePauseHint": "Tự tạm dừng khi không có chuột / phím và không có tiếng nói trên mic trong thời gian đã chọn. Khi có thao tác lại, bạn chọn quay tiếp hay dừng.",
+    "schedule": "Bắt đầu lúc",
+    "scheduleSet": "Hẹn giờ quay",
+    "scheduledAt": "Đã hẹn quay lúc {{at}} với thiết lập đang chọn.",
+    "scheduleCancel": "Hủy hẹn",
+    "schedulePast": "Giờ hẹn phải ở tương lai.",
+    "scheduleFailed": "Không lưu được lịch quay.",
+    "scheduleHint": "Mochi phải đang mở lúc tới giờ. Máy ngủ hoặc app tắt thì app không quay bù, chỉ báo lại.",
+    "scheduleMissed": "Đã lỡ lịch quay lúc {{at}}:",
+    "missed_notRunning": "lúc đó máy đang ngủ hoặc Mochi chưa mở.",
+    "missed_busy": "lúc đó đang có một phiên quay khác."
   },
   "bar": {
     "pause": "Tạm dừng",
@@ -142,7 +158,9 @@
     "audioGap": "Âm thanh bị ngắt quãng {{ms}} ms.",
     "pipelineFailed": "Có lỗi khi quay — đã tự dừng và lưu phần đã quay.",
     "areaOutOfBounds": "Màn hình vừa đổi độ phân giải / tỉ lệ hiển thị nên vùng quay không còn nằm trong màn hình — đã tạm dừng. Hãy dừng và chọn lại vùng.",
-    "appAudioUnavailable": "Không thu riêng được tiếng của ứng dụng này — đang thu toàn bộ âm thanh hệ thống."
+    "appAudioUnavailable": "Không thu riêng được tiếng của ứng dụng này — đang thu toàn bộ âm thanh hệ thống.",
+    "autoStopped": "Đã quay đủ {{n}} phút — đã tự dừng và lưu bản quay.",
+    "idlePaused": "Không có thao tác trong {{n}} phút — đã tạm dừng. Bấm Quay tiếp hoặc Dừng."
   },
   "device": {
     "microphone": "mic",
@@ -223,7 +241,11 @@
     "removeTrackBody": "Track này đang có {{count}} clip. Xóa track sẽ xóa luôn các clip đó (hoàn tác được bằng Ctrl+Z).",
     "removeTrackConfirm": "Xóa track và clip",
     "saveFrame": "Lưu khung hình hiện tại thành ảnh PNG",
-    "frameSaved": "Đã lưu ảnh: {{path}}"
+    "frameSaved": "Đã lưu ảnh: {{path}}",
+    "keepPitch": "Giữ cao độ giọng",
+    "keepPitchHint": "Đổi tốc độ mà giọng không bị cao / trầm đi",
+    "copyFrame": "Copy khung hình hiện tại vào clipboard",
+    "frameCopied": "Đã copy khung hình vào clipboard."
   },
   "timelineError": {
     "notFound": "Không thấy đối tượng.",
@@ -332,7 +354,9 @@
     "bgKind": "Kiểu nền",
     "applyAll": "Áp dụng nền, con trỏ, webcam cho {{n}} bản quay khác",
     "applyAllHint": "Chép thiết lập nền & khung, con trỏ và webcam của clip này sang mọi bản quay khác trong project (zoom của từng bản quay giữ nguyên).",
-    "font": "Font"
+    "font": "Font",
+    "ignoreStray": "Bỏ qua click lẻ",
+    "ignoreStrayHint": "bấm \"Sinh lại\" để áp dụng"
   },
   "export": {
     "title": "Xuất video",
@@ -395,7 +419,16 @@
     "summaryAudio": "Chỉ âm thanh · {{secs}} giây · khoảng {{size}}",
     "subtitles": "Kèm file phụ đề .srt cạnh video",
     "webmAlpha": "nền trong suốt",
-    "byMarkers": "Mỗi marker một file ({{n}} file)"
+    "byMarkers": "Mỗi marker một file ({{n}} file)",
+    "webpHint": "ảnh động nhẹ, nền trong suốt",
+    "avifHint": "ảnh động nhẹ nhất",
+    "warnAnim": "Ảnh động ước tính khoảng {{size}} (trên 50 MB). Thử giảm fps, độ phân giải hoặc chọn đoạn ngắn hơn.",
+    "chapters": "Ghi chương vào file MP4 (từ {{n}} marker)",
+    "copyFile": "Copy file",
+    "copyFileHint": "Copy file vào clipboard để dán vào Explorer, Slack, Teams, Zalo…",
+    "copied": "Đã copy vào clipboard.",
+    "copyBusy": "Clipboard đang bị app khác giữ, thử lại sau.",
+    "copyFailed": "Không copy được vào clipboard."
   },
   "jobs": {
     "proxyQueued": "Chờ tạo proxy",
@@ -608,7 +641,10 @@
     "magnifierZoom": "Độ phóng",
     "magnifierSize": "Cỡ kính lúp",
     "clickSound": "Tiếng click",
-    "clickVolume": "Âm lượng tiếng click"
+    "clickVolume": "Âm lượng tiếng click",
+    "tilt": "Nghiêng nhẹ khi di chuyển",
+    "returnToStart": "Cuối clip trở về vị trí đầu",
+    "returnToStartHint": "để video lặp lại liền mạch"
   },
   "cam": {
     "layout": "Bố cục",
@@ -623,7 +659,8 @@
     "bg_remove": "Xóa nền (AI)",
     "chroma": "Chroma key (phông xanh)",
     "chromaColor": "Màu phông",
-    "chromaTolerance": "Ngưỡng"
+    "chromaTolerance": "Ngưỡng",
+    "zoomScale": "Cỡ webcam khi đang zoom"
   },
   "keys": {
     "title": "Hiện phím bấm",
@@ -689,7 +726,9 @@
     "background": "Nền sau chữ",
     "downloadTitle": "Tải model nhận dạng giọng nói?",
     "downloadBody": "Cần tải model {{model}} ({{size}}) từ huggingface.co một lần để phiên âm trên máy. Chỉ tải model về; tiếng của bạn không được gửi đi đâu.",
-    "downloadConfirm": "Tải ({{size}})"
+    "downloadConfirm": "Tải ({{size}})",
+    "keepFillers": "Giữ từ đệm (à, ừm)",
+    "keepFillersHint": "Giữ lại \"à, ừm, ờ\" trong phụ đề để dùng \"Tìm đoạn thừa\" xóa chúng. Cần chọn ngôn ngữ (Tiếng Việt / English)."
   },
   "batch": {
     "open": "Xuất hàng loạt…",
@@ -703,5 +742,85 @@
     "queued": "đã vào hàng đợi",
     "failed": "lỗi: {{code}}",
     "hint": "Mỗi project thành một lần xuất trong hàng đợi (xem tiến độ ở góc dưới). Tên file = tên project."
+  },
+  "chapters": {
+    "intro": "Mở đầu",
+    "title": "Chương cho YouTube",
+    "copy": "Copy để dán vào mô tả YouTube",
+    "tooFew": "YouTube cần ít nhất 3 chương (đang có {{n}}).",
+    "tooShort": "Chương \"{{title}}\" chỉ dài {{secs}} giây — YouTube cần mỗi chương từ 10 giây.",
+    "stillMp4": "Chương vẫn được ghi vào file MP4 khi xuất."
+  },
+  "palette": {
+    "title": "Bảng lệnh",
+    "placeholder": "Gõ để tìm lệnh… (Ctrl+K)",
+    "none": "Không có lệnh nào khớp.",
+    "playPause": "Phát / tạm dừng",
+    "gotoStart": "Về đầu timeline",
+    "split": "Cắt clip tại đầu phát",
+    "delete": "Xóa clip đang chọn",
+    "rippleDelete": "Xóa clip và dồn khoảng trống",
+    "setIn": "Đặt điểm vào (đoạn xuất)",
+    "setOut": "Đặt điểm ra (đoạn xuất)",
+    "clearRange": "Bỏ đoạn vào / ra",
+    "addMarker": "Thêm marker tại đầu phát",
+    "import": "Nhập media…",
+    "zoomIn": "Phóng to timeline",
+    "zoomOut": "Thu nhỏ timeline",
+    "home": "Đóng project, về trang chủ",
+    "cutRange": "Xóa đoạn vào / ra trên mọi track (dồn lại)"
+  },
+  "models": {
+    "title": "Model AI đã tải",
+    "none": "Chưa tải model nào.",
+    "remove": "Xóa",
+    "note": "Model chỉ được tải khi bạn dùng tính năng cần nó và đồng ý; mọi xử lý chạy trên máy. Xóa model thì lần sau dùng tính năng đó app sẽ hỏi tải lại.",
+    "feature_captions": "Phụ đề (Whisper)",
+    "feature_speakers": "Tách người nói",
+    "feature_llm": "Gợi ý tiêu đề / chương",
+    "feature_track": "Che vật thể bám theo",
+    "feature_ocr": "Đọc chữ (OCR)"
+  },
+  "cuts": {
+    "title": "Tìm đoạn thừa",
+    "button": "Đoạn thừa",
+    "silences": "Khoảng lặng",
+    "minSilence": "dài hơn (giây)",
+    "keepPad": "chừa mỗi đầu (giây)",
+    "fillers": "Từ đệm (à, ừm, uh…)",
+    "needCaptions": "cần tạo phụ đề trước (bật \"Giữ từ đệm\")",
+    "speedups": "Tua nhanh đoạn gõ phím / đứng yên",
+    "minIdle": "đứng yên từ (giây)",
+    "speed": "tốc độ",
+    "run": "Tìm",
+    "rerun": "Tìm lại",
+    "apply": "Áp dụng các mục đã chọn",
+    "stage_audio": "Đang đọc âm thanh… {{pct}}%",
+    "stage_speech": "Đang nhận diện tiếng nói… {{pct}}%",
+    "stage_screen": "Đang xem màn hình… {{pct}}%",
+    "nothing": "Không tìm thấy đoạn nào. Project giữ nguyên.",
+    "noKeys": "Bản quay không ghi phím bấm nên chỉ tìm được đoạn màn hình đứng yên (bật \"Ghi phím bấm\" khi quay để tìm đoạn gõ phím).",
+    "kind_silence": "Khoảng lặng",
+    "kind_filler": "Từ đệm",
+    "kind_maybeFiller": "Có thể là từ đệm",
+    "kind_typing": "Gõ phím",
+    "kind_idle": "Đứng yên",
+    "note_activity": "có thao tác trên màn hình",
+    "note_weak": "cũng có thể là từ thật",
+    "note_lowConfidence": "nghe không rõ",
+    "note_speech": "đang có tiếng nói",
+    "preview": "Nghe thử đoạn này",
+    "summary": "Sẽ cắt {{cuts}} đoạn (tổng {{cutSecs}} giây) và tua nhanh ×{{speed}} {{fast}} đoạn (bớt {{saved}} giây).",
+    "undoHint": "Áp dụng là một bước — bấm Ctrl+Z để hoàn tác. File gốc không bị sửa."
+  },
+  "transcript": {
+    "title": "Transcript",
+    "empty": "Chưa có phụ đề. Tạo phụ đề để sửa video bằng chữ.",
+    "makeCaptions": "Tạo phụ đề…",
+    "noWords": "Phụ đề này không có mốc thời gian từng chữ (nhập từ SRT hoặc đã sửa tay) — hãy tạo lại phụ đề để cắt theo chữ.",
+    "cut": "Xóa đoạn đã chọn",
+    "cutHint": "Cắt hình và tiếng của các chữ đã chọn trên mọi track (Delete)",
+    "selected": "{{n}} chữ · {{a}}–{{b}}",
+    "hint": "Bấm chữ để tua tới đó, Shift+bấm để chọn một đoạn, Delete để cắt. Bấm đúp để sửa chính tả (chỉ sửa phụ đề)."
   }
 }

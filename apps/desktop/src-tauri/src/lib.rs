@@ -1,12 +1,16 @@
 //! Mochi Studio — Tauri shell.
 //! Chỉ đăng ký command/event và quản lý cửa sổ; logic nằm ở các crate `mochi-*`.
 
+mod analysis_app;
 mod captions_app;
+mod clipboard;
 mod dev_snapshot;
 mod editor_app;
 mod export_app;
 mod jobs_app;
+mod models_app;
 mod recorder_app;
+mod schedule_app;
 mod settings;
 mod single_instance;
 
@@ -44,6 +48,10 @@ fn specta_builder() -> tauri_specta::Builder {
             recorder_app::system_audio_meter_stop,
             recorder_app::region_picker_open,
             recorder_app::region_picker_finish,
+            schedule_app::schedule_set,
+            schedule_app::schedule_clear,
+            schedule_app::schedule_get,
+            schedule_app::schedule_take_missed,
             editor_app::project_open,
             editor_app::project_open_backup,
             editor_app::project_create,
@@ -76,6 +84,7 @@ fn specta_builder() -> tauri_specta::Builder {
             editor_app::player_seek,
             editor_app::player_step,
             editor_app::player_save_frame,
+            editor_app::player_copy_frame,
             editor_app::project_pack,
             export_app::open_releases_page,
             export_app::export_project_file,
@@ -90,6 +99,13 @@ fn specta_builder() -> tauri_specta::Builder {
             editor_app::project_unpack_pick,
             export_app::export_capabilities,
             export_app::export_estimate,
+            export_app::export_chapters,
+            clipboard::clipboard_copy_file,
+            clipboard::clipboard_copy_image,
+            models_app::models_list,
+            models_app::models_remove,
+            analysis_app::analysis_suggest,
+            analysis_app::analysis_cancel,
             export_app::export_start,
             export_app::export_cancel,
             export_app::export_pick_path,
@@ -119,7 +135,9 @@ fn specta_builder() -> tauri_specta::Builder {
             captions_app::CaptionsProgress,
             export_app::ExportEvent,
             jobs_app::JobsUpdate,
-            jobs_app::CacheTrimmed
+            jobs_app::CacheTrimmed,
+            schedule_app::ScheduleEvent,
+            analysis_app::AnalysisProgress
         ])
 }
 
@@ -165,6 +183,7 @@ pub async fn run() {
             builder.mount_events(app);
             app.manage(settings::SettingsState::load(app.handle())?);
             recorder_app::setup(app.handle());
+            schedule_app::setup(app.handle());
             editor_app::setup(app.handle());
             export_app::setup();
             jobs_app::setup(app.handle());
@@ -182,4 +201,11 @@ pub async fn run() {
         })
         .run(tauri::generate_context!())
         .expect("không khởi động được Mochi Studio");
+}
+
+/// Sinh lại `src/bindings.ts` mà không cần mở app (bản dev): `mochi-desktop.exe --export-bindings <đường dẫn>`.
+/// (Không dùng `cargo test`: exe test thiếu manifest Common Controls v6 nên Windows không nạp được.)
+#[cfg(debug_assertions)]
+pub fn export_bindings(path: &std::path::Path) -> Result<(), String> {
+    specta_builder().export(Typescript::default().header("// @ts-nocheck"), path).map_err(|e| e.to_string())
 }

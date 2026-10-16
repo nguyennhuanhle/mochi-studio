@@ -4,6 +4,16 @@ import { commands } from "../bindings";
 /** Số hộp thoại đang mở — preview native (HWND con) phải ẩn khi có hộp thoại đè lên. */
 let openDialogs = 0;
 
+/** Ẩn preview native trong lúc component này hiện (hộp thoại, bảng lệnh Ctrl+K…). */
+export function useHidePreview() {
+  useEffect(() => {
+    if (openDialogs++ === 0) commands.previewSetVisible(false);
+    return () => {
+      if (--openDialogs === 0) commands.previewSetVisible(true);
+    };
+  }, []);
+}
+
 /** Hộp thoại modal đơn giản; Esc để đóng. */
 export default function Dialog(props: {
   title: string;
@@ -17,12 +27,7 @@ export default function Dialog(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  useEffect(() => {
-    if (openDialogs++ === 0) commands.previewSetVisible(false);
-    return () => {
-      if (--openDialogs === 0) commands.previewSetVisible(true);
-    };
-  }, []);
+  useHidePreview();
   return (
     <div className="dialog-backdrop" onClick={onClose}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label={props.title} onClick={(e) => e.stopPropagation()}>

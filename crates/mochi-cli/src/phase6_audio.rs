@@ -88,7 +88,7 @@ pub async fn run() -> anyhow::Result<()> {
     s.apply(&EditOp::AddClip { media_id: media[1].clone(), track_id: Some(a2.clone()), start: Ticks::ZERO }).map_err(e)?;
     // Đo riêng nhạc: tắt tiếng track giọng nhưng giữ để phát hiện tiếng nói → thay bằng so trực tiếp mức nhạc:
     // tắt giọng bằng âm lượng −60 dB? (ducking dùng độ to đã phân tích của media, không phụ thuộc âm lượng clip).
-    s.apply(&EditOp::SetClipAudio { clip_id: voice_clip.clone(), volume_db: Some(-60.0), fade_in: None, fade_out: None, muted: None }).map_err(e)?;
+    s.apply(&EditOp::SetClipAudio { clip_id: voice_clip.clone(), volume_db: Some(-60.0), fade_in: None, fade_out: None, muted: None, keep_pitch: None }).map_err(e)?;
     // Giọng chỉ còn 5 s đầu → từ ~5,5 s là đoạn chỉ có nhạc.
     s.apply(&EditOp::TrimClip { clip_id: voice_clip.clone(), edge: mochi_timeline::Edge::End, to: Ticks::from_secs(5.0) }).map_err(e)?;
     let during_voice = rms_db(&render(s.project(), 2.15, 2.45));

@@ -59,13 +59,19 @@ pub fn estimate_bytes(s: &ExportSettings, w: u32, h: u32, frames: u32, has_audio
             ((v + if has_audio { 128_000.0 } else { 0.0 }) * secs / 8.0) as u64
         }
         // gifski trên nội dung màn hình: ~0,12 byte/điểm ảnh/frame ở chất lượng cao.
-        ExportFormat::Gif => {
+        // X10 (v2): WebP động ~1/3, AVIF động ~1/5 dung lượng GIF (ước lượng thô, nội dung màn hình).
+        ExportFormat::Gif | ExportFormat::Webp | ExportFormat::Avif => {
             let bpp = match s.quality {
                 ExportQuality::Standard => 0.08,
                 ExportQuality::High => 0.12,
                 ExportQuality::Max => 0.18,
             };
-            (w as f64 * h as f64 * frames as f64 * bpp) as u64
+            let ratio = match s.format {
+                ExportFormat::Webp => 0.35,
+                ExportFormat::Avif => 0.2,
+                _ => 1.0,
+            };
+            (w as f64 * h as f64 * frames as f64 * bpp * ratio) as u64
         }
     }
 }
@@ -177,6 +183,12 @@ pub fn preflight(
     if s.format == ExportFormat::Webm && ffmpeg::encoder::find_by_name("libvpx-vp9").is_none() {
         return Err(ExportError::UnsupportedEncoder { codec: VideoCodec::H264, reason: "không có encoder VP9 (libvpx)".into() });
     }
+    if s.format == ExportFormat::Webp && ffmpeg::encoder::find_by_name("libwebp_anim").is_none() {
+        return Err(ExportError::UnsupportedEncoder { codec: VideoCodec::H264, reason: "không có encoder WebP (libwebp)".into() });
+    }
+    if s.format == ExportFormat::Avif && ffmpeg::encoder::find_by_name("libsvtav1").is_none() {
+        return Err(ExportError::UnsupportedEncoder { codec: VideoCodec::Av1, reason: "không có encoder AV1 (SVT-AV1)".into() });
+    }
 
     let dir = output.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     if !dir.is_dir() || !writable(&dir) {
@@ -192,7 +204,7 @@ pub fn preflight(
     if free < needed {
         return Err(ExportError::DiskFull { needed_bytes: needed, free_bytes: free });
     }
-    if s.format == ExportFormat::Gif && bytes > GIF_WARN_BYTES {
+    if s.format.is_animated_image() && bytes > GIF_WARN_BYTES {
         warnings.push(ExportWarning::GifTooLarge { bytes });
     }
 

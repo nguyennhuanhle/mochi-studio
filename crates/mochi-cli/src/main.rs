@@ -14,6 +14,9 @@ mod app_audio;
 mod whisper_test;
 mod phase6_audio;
 mod phase6_captions;
+mod phase7_a;
+mod phase7_b;
+mod phase7_r15;
 mod editor_scenario;
 mod export_cmd;
 mod export_scenario;
@@ -129,6 +132,12 @@ enum Command {
     Phase6Audio,
     /// Phase 6 lượt E: phụ đề (SRT, burn-in, phụ đề động, xuất kèm .srt)
     Phase6Captions,
+    /// Phase 7 lượt A (v2): giữ cao độ, chương, con trỏ / webcam, WebP / AVIF… trên dữ liệu tổng hợp
+    Phase7A,
+    /// Phase 7 lượt B (v2): khoảng lặng / từ đệm / đứng yên / gõ phím + cắt nhiều đoạn
+    Phase7B,
+    /// R15 (v2): tự dừng / tự tạm dừng khi quay cửa sổ thử (không quay màn hình người dùng)
+    Phase7R15,
     /// Phase 4: quay vùng 64×64 + webcam + mic (Tiêu chuẩn, 60 fps); người dùng rút thiết bị giữa chừng (R06, R07)
     DeviceLoss {
         #[arg(long, default_value_t = 25)]
@@ -234,6 +243,9 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::WhisperTest => whisper_test::run().await,
         Command::Phase6Audio => phase6_audio::run().await,
         Command::Phase6Captions => phase6_captions::run().await,
+        Command::Phase7A => phase7_a::run().await,
+        Command::Phase7B => phase7_b::run().await,
+        Command::Phase7R15 => phase7_r15::run().await,
         Command::DeviceLoss { secs, camera, mic, pause_at, keep } => {
             device_scenario::run(secs, &camera, &mic, pause_at, keep).await
         }

@@ -51,9 +51,24 @@ fn options(name: &str, fps: u32) -> Dictionary<'static> {
             o.set("row-mt", "1");
             o.set("auto-alt-ref", "0");
         }
+        // X10 (v2): ảnh động. Chất lượng đặt qua `open_image`.
+        "libwebp_anim" => {
+            o.set("compression_level", "4");
+            o.set("preset", "picture");
+        }
+        "libsvtav1" => {
+            o.set("preset", "8");
+        }
         _ => {}
     }
     o
+}
+
+/// BT.709 giới hạn (video) hay BT.601 (WebP: libwebp luôn hiểu YUV theo BT.601).
+#[derive(Clone, Copy, PartialEq)]
+enum Matrix {
+    Bt709,
+    Bt601,
 }
 
 impl VideoEncoder {
@@ -69,6 +84,24 @@ impl VideoEncoder {
         Self::open_with_gop(output, name, w, h, fps, bitrate, fps * 2)
     }
 
+    /// X10 (v2): encoder ảnh động — `libwebp_anim` (`quality` 0–100, giữ alpha) hoặc `libsvtav1`
+    /// (`quality` = CRF). Không đặt bitrate: chất lượng cố định.
+    pub fn open_image(
+        output: &mut format::context::Output,
+        name: &str,
+        w: u32,
+        h: u32,
+        fps: u32,
+        quality: u8,
+    ) -> Result<Self, String> {
+        let mut extra = Dictionary::new();
+        match name {
+            "libwebp_anim" => extra.set("quality", &quality.to_string()),
+            _ => extra.set("crf", &quality.to_string()),
+        }
+        Self::open_inner(output, name, w, h, fps, 0, fps * 2, extra)
+    }
+
     /// Như `open` nhưng chọn khoảng keyframe (proxy dùng GOP ngắn để tua nhanh).
     pub fn open_with_gop(
         output: &mut format::context::Output,
@@ -79,15 +112,34 @@ impl VideoEncoder {
         bitrate: u64,
         gop: u32,
     ) -> Result<Self, String> {
+        Self::open_inner(output, name, w, h, fps, bitrate, gop, Dictionary::new())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn open_inner(
+        output: &mut format::context::Output,
+        name: &str,
+        w: u32,
+        h: u32,
+        fps: u32,
+        bitrate: u64,
+        gop: u32,
+        extra: Dictionary<'static>,
+    ) -> Result<Self, String> {
         let codec = encoder::find_by_name(name).ok_or_else(|| format!("không có encoder {name}"))?;
+        let matrix = if name == "libwebp_anim" { Matrix::Bt601 } else { Matrix::Bt709 };
         let video = codec.video().map_err(|e| e.to_string())?;
         let pix = video
             .formats()
             .and_then(|mut f| {
                 let all: Vec<_> = f.by_ref().collect();
                 // X02 (v1): VP9 giữ kênh alpha (WebM nền trong suốt).
-                let prefer: &[format::Pixel] =
-                    if name == "libvpx-vp9" { &[format::Pixel::YUVA420P, format::Pixel::YUV420P] } else { &[format::Pixel::NV12, format::Pixel::YUV420P] };
+                // X10 (v2): WebP động cũng giữ alpha.
+                let prefer: &[format::Pixel] = if name == "libvpx-vp9" || name == "libwebp_anim" {
+                    &[format::Pixel::YUVA420P, format::Pixel::YUV420P]
+                } else {
+                    &[format::Pixel::NV12, format::Pixel::YUV420P]
+                };
                 prefer.iter().copied().find(|p| all.contains(p))
             })
             .unwrap_or(format::Pixel::YUV420P);
@@ -104,21 +156,28 @@ impl VideoEncoder {
         let time_base = Rational::new(1, fps as i32);
         e.set_time_base(time_base);
         e.set_frame_rate(Some(Rational::new(fps as i32, 1)));
-        e.set_bit_rate(bitrate as usize);
-        e.set_max_bit_rate(bitrate as usize * 3 / 2);
+        if bitrate > 0 {
+            e.set_bit_rate(bitrate as usize);
+            e.set_max_bit_rate(bitrate as usize * 3 / 2);
+        }
         e.set_gop(gop.max(1));
-        e.set_colorspace(color::Space::BT709);
+        e.set_colorspace(if matrix == Matrix::Bt601 { color::Space::BT470BG } else { color::Space::BT709 });
         e.set_color_range(color::Range::MPEG);
         unsafe {
             let p = e.as_mut_ptr();
-            (*p).color_primaries = ffmpeg::ffi::AVColorPrimaries::AVCOL_PRI_BT709;
-            (*p).color_trc = ffmpeg::ffi::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
+            if matrix == Matrix::Bt709 {
+                (*p).color_primaries = ffmpeg::ffi::AVColorPrimaries::AVCOL_PRI_BT709;
+                (*p).color_trc = ffmpeg::ffi::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
+            }
             if global_header {
                 (*p).flags |= ffmpeg::ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32;
             }
         }
         let mut opts = options(name, fps);
         opts.set("g", &gop.max(1).to_string());
+        for (k, v) in extra.iter() {
+            opts.set(k, v);
+        }
         let enc = e.open_as_with(codec, opts).map_err(|e| format!("mở {name}: {e}"))?;
 
         let mut stream = output.add_stream(codec).map_err(|e| e.to_string())?;
@@ -129,13 +188,14 @@ impl VideoEncoder {
 
         let mut scaler = scaling::Context::get(format::Pixel::RGBA, w, h, pix, w, h, Flags::BILINEAR)
             .map_err(|e| e.to_string())?;
-        // swscale mặc định BT.601; RGBA là full range, YUV ra là BT.709 giới hạn.
+        // swscale mặc định BT.601; RGBA là full range, YUV ra là BT.709 giới hạn (WebP: BT.601).
         unsafe {
-            let coef = ffmpeg::ffi::sws_getCoefficients(ffmpeg::ffi::SWS_CS_ITU709);
+            let cs = if matrix == Matrix::Bt601 { ffmpeg::ffi::SWS_CS_ITU601 } else { ffmpeg::ffi::SWS_CS_ITU709 };
+            let coef = ffmpeg::ffi::sws_getCoefficients(cs);
             ffmpeg::ffi::sws_setColorspaceDetails(scaler.as_mut_ptr(), coef, 1, coef, 0, 0, 1 << 16, 1 << 16);
         }
         let mut yuv = frame::Video::new(pix, w, h);
-        yuv.set_color_space(color::Space::BT709);
+        yuv.set_color_space(if matrix == Matrix::Bt601 { color::Space::BT470BG } else { color::Space::BT709 });
         yuv.set_color_range(color::Range::MPEG);
 
         Ok(Self {

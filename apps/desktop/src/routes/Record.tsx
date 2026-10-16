@@ -16,6 +16,7 @@ import {
   type RecordingQuality,
   type Settings,
   type WindowInfo,
+  type ScheduledRecording,
 } from "../bindings";
 import { errorMessage } from "../lib/recorder";
 import { useCameraPreview, useMicLevel, useSystemAudioLevel } from "../lib/media";
@@ -55,6 +56,15 @@ export default function Record() {
   /** R10 (v1): quay cửa sổ → chỉ thu tiếng của app đó. */
   const [appAudioOnly, setAppAudioOnly] = useState(false);
   const [appAudioOk, setAppAudioOk] = useState(true);
+  // R15 (v2): tự dừng sau N phút, tự tạm dừng khi không có thao tác, hẹn giờ bắt đầu.
+  const [autoStop, setAutoStop] = useState(0);
+  const [idlePause, setIdlePause] = useState(0);
+  const [schedule, setSchedule] = useState<ScheduledRecording | null>(null);
+  const [scheduleAt, setScheduleAt] = useState("");
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  useEffect(() => {
+    commands.scheduleGet().then(setSchedule);
+  }, []);
   useEffect(() => {
     commands.appAudioSupported().then(setAppAudioOk);
   }, []);
@@ -144,6 +154,8 @@ export default function Record() {
     if (c.cursorHighlight) setHighlight(c.cursorHighlight);
     setFrame(c.frame ?? true);
     setAppAudioOnly(c.appAudioOnly ?? false);
+    setAutoStop(c.autoStopMinutes ?? 0);
+    setIdlePause(c.idlePauseMinutes ?? 0);
   }
 
   /** Cấu hình đang chọn trên màn hình (dùng để bắt đầu quay và lưu preset). */
@@ -162,7 +174,19 @@ export default function Record() {
       cursorHighlight: highlight,
       frame,
       appAudioOnly: tab === "window" && appAudioOnly && appAudioOk,
+      autoStopMinutes: autoStop,
+      idlePauseMinutes: idlePause,
     };
+  }
+
+  async function setScheduled() {
+    const c = currentConfig();
+    const at = new Date(scheduleAt).getTime();
+    if (!c || !Number.isFinite(at)) return;
+    setScheduleError(null);
+    const r = await commands.scheduleSet(at, c);
+    if (r.status === "error") setScheduleError(t(r.error === "past" ? "record.schedulePast" : "record.scheduleFailed"));
+    else setSchedule(await commands.scheduleGet());
   }
 
   async function savePresets(next: RecordingPreset[]) {
@@ -483,6 +507,57 @@ export default function Record() {
             </select>
           </label>
           <p className="muted small">{t("record.keystrokesHint")}</p>
+
+          <h3>{t("record.timingTitle")}</h3>
+          <div className="row wrap">
+            <label className="field inline">
+              <span>{t("record.autoStop")}</span>
+              <select value={autoStop} onChange={(e) => setAutoStop(Number(e.target.value))}>
+                {[0, 5, 10, 15, 30, 45, 60, 90, 120].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? t("record.keystrokesOff") : t("record.minutes", { n })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field inline">
+              <span>{t("record.idlePause")}</span>
+              <select value={idlePause} onChange={(e) => setIdlePause(Number(e.target.value))}>
+                {[0, 1, 2, 3, 5, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? t("record.keystrokesOff") : t("record.minutes", { n })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="muted small">{t("record.idlePauseHint")}</p>
+          {schedule ? (
+            <p className="row small">
+              <span>{t("record.scheduledAt", { at: new Date(schedule.atMs).toLocaleString() })}</span>
+              <button
+                className="link-btn"
+                onClick={async () => {
+                  await commands.scheduleClear();
+                  setSchedule(null);
+                }}
+              >
+                {t("record.scheduleCancel")}
+              </button>
+            </p>
+          ) : (
+            <div className="row wrap">
+              <label className="field inline">
+                <span>{t("record.schedule")}</span>
+                <input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
+              </label>
+              <button disabled={!targetValid || !scheduleAt} onClick={setScheduled}>
+                {t("record.scheduleSet")}
+              </button>
+            </div>
+          )}
+          {scheduleError && <p className="warn small">{scheduleError}</p>}
+          <p className="muted small">{t("record.scheduleHint")}</p>
 
           <h3>{t("record.frameTitle")}</h3>
           <label className="check">

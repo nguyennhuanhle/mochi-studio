@@ -9,6 +9,7 @@
 
 mod history;
 mod ops;
+mod warp;
 
 pub use history::History;
 pub use ops::{EditOp, Edge};

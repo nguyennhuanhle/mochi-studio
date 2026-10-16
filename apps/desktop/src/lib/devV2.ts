@@ -1,0 +1,267 @@
+import { commands } from "../bindings";
+
+/**
+ * Bài tự kiểm Phase 7 (use case v2) trong app — chỉ bản dev (MOCHI_UI_SNAPSHOT_MODE=v2a…).
+ * Dùng bản sao project tổng hợp `recordings/phase7/ui/Bg.mochi` (bản quay giả, không có màn hình thật).
+ * Không bao giờ quay màn hình: lịch quay chỉ được đặt ở tương lai xa rồi hủy, lịch "đã lỡ" được ghi thẳng
+ * vào cài đặt với giờ trong quá khứ.
+ */
+type Ctx = {
+  navigate: (to: string) => void;
+  outDir: string;
+  snap: (label: string, name: string) => Promise<void>;
+  log: string[];
+  sleep: (ms: number) => Promise<unknown>;
+};
+
+const T = 705_600_000;
+const byText = <E extends Element>(sel: string, rx: RegExp) => [...document.querySelectorAll<E>(sel)].find((e) => rx.test(e.textContent ?? ""));
+const select = (c: string | null) =>
+  (window as unknown as { __mochiSelect?: (c: string | null, z: string | null) => void }).__mochiSelect?.(c, null);
+const key = (k: string, ctrl = false) => window.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: ctrl, bubbles: true }));
+const setInput = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, v);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
+function choose(label: RegExp, value: string, scope: ParentNode = document) {
+  const l = [...scope.querySelectorAll<HTMLLabelElement>("label.field")].find((x) => label.test(x.querySelector("span")?.textContent ?? ""));
+  const sel = l?.querySelector<HTMLSelectElement>("select");
+  if (!sel) return false;
+  sel.value = value;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+function openSection(title: RegExp) {
+  const s = [...document.querySelectorAll<HTMLDetailsElement>("details.insp-section")].find((d) => title.test(d.querySelector("summary")?.textContent ?? ""));
+  if (s) s.open = true;
+  return s ?? null;
+}
+const checkbox = (rx: RegExp) => byText<HTMLLabelElement>("label.check", rx)?.querySelector<HTMLInputElement>("input") ?? null;
+
+export async function runV2(mode: string, c: Ctx) {
+  if (mode === "v2a") await roundA(c);
+  if (mode === "v2b") await roundB(c);
+}
+
+/** Lượt B: "Tìm đoạn thừa" + transcript trên project giọng đọc tổng hợp (`mochi-cli phase7-b` tạo sẵn). */
+async function roundB({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  const before = await commands.settingsGet();
+  try {
+    const open = await commands.projectOpen(`${root}/phase7/ui/Speech.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(6000);
+    const view = async () => (await commands.projectView())!;
+    const dur = async () => ((await view()).duration / T).toFixed(2);
+    log.push(`mở project: ${await dur()} s, ${(await view()).project.captions?.length} dòng phụ đề`);
+
+    // ---- E17: tìm khoảng lặng + từ đệm, duyệt, áp dụng ----
+    byText<HTMLButtonElement>(".editor-toolbar button", /đoạn thừa|dead air/i)?.click();
+    await sleep(800);
+    byText<HTMLButtonElement>(".dialog button", /^(tìm|find)$/i)?.click();
+    for (let i = 0; i < 60 && !document.querySelector(".cut-list, .cut-review p.muted"); i++) await sleep(500);
+    await sleep(500);
+    const rows = [...document.querySelectorAll(".cut-list li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    log.push(`E17 đề xuất (${rows.length}): ${rows.join(" | ")}`);
+    log.push(`E17 tổng kết: ${byText(".cut-review p.small", /cắt|cut/i)?.textContent}`);
+    await snap("main", "v2b-1-cuts");
+    byText<HTMLButtonElement>(".dialog-actions button", /áp dụng|apply/i)?.click();
+    await sleep(1500);
+    log.push(`E17 sau khi áp dụng: ${await dur()} s; phụ đề: ${JSON.stringify((await view()).project.captions?.map((c) => [+(c.start / T).toFixed(2), c.text]))}`);
+    key("z", true);
+    await sleep(1200);
+    log.push(`E17 Ctrl+Z → ${await dur()} s`);
+
+    // ---- E16: transcript — sửa chính tả (không cắt), chọn chữ rồi xóa (cắt) ----
+    byText<HTMLButtonElement>(".editor-toolbar button", /📝/)?.click();
+    await sleep(800);
+    const word = (rx: RegExp) => [...document.querySelectorAll<HTMLElement>(".transcript .word")].find((w) => rx.test(w.textContent ?? ""));
+    const machi = word(/^Machi/);
+    machi?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await sleep(300);
+    const edit = document.querySelector<HTMLInputElement>(".transcript .word-edit");
+    if (edit) {
+      setInput(edit, "Mochi");
+      edit.blur();
+    }
+    await sleep(1000);
+    log.push(`E16 sửa chính tả: ${(await view()).project.captions?.[0]?.text}; độ dài vẫn ${await dur()} s`);
+    word(/^press/)?.click();
+    await sleep(300);
+    word(/^F9/)?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await sleep(300);
+    log.push(`E16 chọn: ${document.querySelector(".transcript-actions .muted")?.textContent}`);
+    await snap("main", "v2b-2-transcript");
+    const d0 = await dur();
+    byText<HTMLButtonElement>(".transcript-actions button", /xóa đoạn|delete selection/i)?.click();
+    await sleep(1500);
+    log.push(`E16 xóa "press F9": ${d0} s → ${await dur()} s; dòng 2: ${(await view()).project.captions?.[1]?.text}`);
+    await snap("main", "v2b-3-after-cut");
+
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2b error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, lastRecording: before.lastRecording, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
+}
+
+async function roundA({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  const before = await commands.settingsGet();
+  try {
+    // ---- R15: lịch đã lỡ (giờ trong quá khứ, không bao giờ bắt đầu quay) → trang chủ báo ----
+    await commands.settingsSet({ ...before, schedule: before.lastRecording ? { atMs: Date.now() - 120_000, config: before.lastRecording } : null });
+    navigate("/");
+    await sleep(3500);
+    log.push(`R15 lỡ lịch: ${document.querySelector(".warn-box")?.textContent ?? "KHÔNG CÓ THÔNG BÁO"}; lịch còn lại: ${JSON.stringify((await commands.settingsGet()).schedule)}`);
+    log.push(`S09 model đã tải: ${JSON.stringify((await commands.modelsList()).filter((m) => m.installed).map((m) => [m.info.id, m.bytes]))}`);
+    await snap("main", "v2a-1-home-missed-models");
+
+    // ---- R15: hẹn giờ ở tương lai xa (rồi hủy), tự dừng, tự tạm dừng ----
+    navigate("/record");
+    for (let i = 0; i < 40 && !document.querySelector(".preset-bar"); i++) await sleep(250);
+    await sleep(3000);
+    // Chọn màn hình đầu tiên làm vùng quay (chỉ để bật nút hẹn giờ — không quay).
+    if (!document.querySelector(".display-card")) byText<HTMLButtonElement>(".record-page [role=tab]", /^(screen|màn hình)/i)?.click();
+    await sleep(500);
+    document.querySelector<HTMLButtonElement>(".display-card")?.click();
+    await sleep(300);
+    choose(/tự dừng sau|stop after/i, "30");
+    choose(/tự tạm dừng|pause when idle/i, "2");
+    const at = document.querySelector<HTMLInputElement>("input[type=datetime-local]");
+    if (at) {
+      const d = new Date(Date.now() + 3 * 24 * 3600_000);
+      const pad = (n: number) => String(n).padStart(2, "0");
+      setInput(at, `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    }
+    await sleep(300);
+    byText<HTMLButtonElement>("button", /hẹn giờ quay|schedule recording/i)?.click();
+    await sleep(800);
+    const sch = await commands.scheduleGet();
+    log.push(`R15 lịch: ${sch ? `${new Date(sch.atMs).toISOString()} autoStop=${sch.config.autoStopMinutes} idle=${sch.config.idlePauseMinutes}` : "KHÔNG LƯU ĐƯỢC"}`);
+    // Ảnh thu nhỏ màn hình thật không được lọt vào ảnh chụp.
+    document.querySelectorAll(".record-page .thumb img").forEach((i) => i.remove());
+    byText<HTMLElement>(".record-page h3", /hẹn giờ|schedule/i)?.scrollIntoView();
+    await snap("main", "v2a-2-record-timing");
+    byText<HTMLButtonElement>("button", /hủy hẹn|cancel schedule/i)?.click();
+    await sleep(500);
+    log.push(`R15 hủy hẹn → ${JSON.stringify(await commands.scheduleGet())}`);
+
+    // ---- mở bản sao project tổng hợp ----
+    const open = await commands.projectOpen(`${root}/phase7/ui/Bg.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(7000);
+    const view = async () => (await commands.projectView())!;
+    const clip0 = (await view()).project.clips.find((x) => x.content.type === "recording")!;
+
+    // ---- E04: giữ cao độ (ô chỉ hiện khi tốc độ ≠ 1) ----
+    select(clip0.id);
+    await sleep(800);
+    // Đổi tốc độ qua ô trong bảng thuộc tính (đường đi thật của người dùng).
+    const speed = [...document.querySelectorAll<HTMLLabelElement>(".inspector label.field")].find((l) => /tốc độ|speed/i.test(l.querySelector("span")?.textContent ?? ""))?.querySelector<HTMLInputElement>("input");
+    if (speed) {
+      speed.focus();
+      setInput(speed, "2");
+      speed.blur();
+    }
+    await sleep(1000);
+    const keep = checkbox(/giữ cao độ|preserve pitch/i);
+    log.push(`E04 ô giữ cao độ: ${keep ? `có, ${keep.checked ? "đang bật" : "đang tắt"}` : "KHÔNG THẤY"}`);
+    keep?.click();
+    await sleep(600);
+    log.push(`E04 sau khi bỏ chọn: keepPitch = ${(await view()).project.clips.find((x) => x.id === clip0.id)?.keepPitch}`);
+    keep?.click();
+    await sleep(600);
+
+    // ---- E20: con trỏ / webcam / zoom ----
+    openSection(/con trỏ|cursor/i);
+    openSection(/webcam/i);
+    openSection(/^zoom/i);
+    await sleep(300);
+    checkbox(/nghiêng|tilt/i)?.click();
+    await sleep(500);
+    checkbox(/vị trí đầu|start position/i)?.click();
+    await sleep(500);
+    checkbox(/click lẻ|stray/i)?.click();
+    await sleep(500);
+    const fx = (await view()).project.clips.find((x) => x.id === clip0.id)!.content;
+    if (fx.type === "recording")
+      log.push(`E20 sau khi bấm: tilt=${fx.fx!.cursor.tilt} returnToStart=${fx.fx!.cursor.returnToStart} ignoreStray=${fx.fx!.zoom.ignoreStrayClicks} zoomScale=${fx.fx!.camera.zoomScale}`);
+    log.push(`E20 thanh trượt webcam khi zoom: ${byText(".inspector label.field span", /khi đang zoom|while zoomed/i) ? "có" : "KHÔNG THẤY"}`);
+    await snap("main", "v2a-3-inspector");
+
+    // ---- E22: bảng lệnh Ctrl+K ----
+    key("k", true);
+    await sleep(500);
+    const q = document.querySelector<HTMLInputElement>(".palette input");
+    log.push(`E22 bảng lệnh: ${q ? `${document.querySelectorAll(".palette-list li").length} lệnh` : "KHÔNG MỞ"}`);
+    if (q) setInput(q, "marker");
+    await sleep(1000);
+    log.push(`E22 tìm "marker": ${[...document.querySelectorAll(".palette-list li")].map((l) => l.textContent).join(" | ")}`);
+    await snap("main", "v2a-4-palette");
+    const markersBefore = (await view()).project.markers?.length ?? 0;
+    q?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await sleep(800);
+    log.push(`E22 Enter → marker ${markersBefore} → ${(await view()).project.markers?.length}; bảng lệnh còn mở: ${!!document.querySelector(".palette")}`);
+
+    // ---- X09: chương cho YouTube ----
+    // Thêm marker bằng phím M (đường đi thật) ở 0 s, 1,5 s, 3 s.
+    for (const s of [0, 1.5, 3]) {
+      await commands.playerSeek(Math.round(s * T));
+      await sleep(400);
+      key("m");
+      await sleep(500);
+    }
+    byText<HTMLButtonElement>(".editor-toolbar button", /🔖/)?.click();
+    await sleep(1200);
+    log.push(`X09 chương: ${JSON.stringify(document.querySelector<HTMLTextAreaElement>(".chapters-box textarea")?.value)}; cảnh báo: ${document.querySelector(".chapters-box ul")?.textContent ?? "không"}`);
+    await snap("main", "v2a-5-chapters");
+    key("Escape");
+    document.querySelector<HTMLButtonElement>(".dialog-actions button")?.click();
+    await sleep(400);
+
+    // ---- X10 + X09: hộp thoại xuất ----
+    key("e", true);
+    await sleep(1500);
+    const fmt = byText<HTMLElement>(".dialog span", /định dạng|format/i)?.nextElementSibling as HTMLSelectElement | null;
+    log.push(`X10 các định dạng: ${fmt ? [...fmt.options].map((o) => o.value).join(",") : "?"}`);
+    log.push(`X09 ô ghi chương (MP4): ${checkbox(/ghi chương|write chapters/i) ? "có" : "KHÔNG THẤY"}`);
+    if (fmt) {
+      fmt.value = "webp";
+      fmt.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    await sleep(1500);
+    log.push(`X10 WebP: ${document.querySelector(".export-est")?.textContent}; đường dẫn: ${document.querySelector<HTMLInputElement>(".export-path input")?.value}`);
+    await snap("main", "v2a-6-export-webp");
+    document.querySelector<HTMLButtonElement>(".dialog-actions button")?.click();
+    await sleep(400);
+
+    // ---- X11: copy khung hình (ảnh) vào clipboard qua nút 📋 ----
+    await commands.playerSeek(Math.round(1 * T));
+    await sleep(800);
+    byText<HTMLButtonElement>(".transport button", /📋/)?.click();
+    await sleep(1500);
+    log.push(`X11 copy khung hình: "${document.querySelector(".toast")?.textContent ?? "(không thấy thông báo)"}"`);
+
+    await commands.projectClose(true);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2a error: ${String(e)}`);
+  }
+  // Trả lại cài đặt của người dùng.
+  const s = await commands.settingsGet();
+  await commands.settingsSet({
+    ...s,
+    schedule: before.schedule,
+    missedSchedule: before.missedSchedule,
+    lastRecording: before.lastRecording,
+    recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)),
+  });
+}

@@ -99,6 +99,23 @@ pub async fn export_estimate(
         .map_err(ExportError::internal)?
 }
 
+/// X09 (v2): chương từ marker của project đang mở (cả project hoặc đoạn `range`) — văn bản dán vào
+/// mô tả YouTube + cảnh báo khi YouTube sẽ không nhận.
+#[tauri::command]
+#[specta::specta]
+pub fn export_chapters(
+    editor: State<'_, EditorAppState>,
+    range: Option<mochi_project::TimeRange>,
+    intro_title: String,
+) -> Result<mochi_export::chapters::ChapterList, ExportError> {
+    let (project, _) = snapshot(&editor)?;
+    let range = range.unwrap_or(mochi_project::TimeRange {
+        start: mochi_project::Ticks::ZERO,
+        end: mochi_export::settings::duration_of(&project),
+    });
+    Ok(mochi_export::chapters::from_markers(&project, range, &intro_title))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn export_start(
@@ -237,6 +254,8 @@ pub async fn export_pick_path(app: AppHandle, current: PathBuf, format: mochi_ex
         ExportFormat::Mp3 => ("MP3", "mp3"),
         ExportFormat::Webm => ("WebM", "webm"),
         ExportFormat::Mp4 => ("MP4", "mp4"),
+        ExportFormat::Webp => ("WebP", "webp"),
+        ExportFormat::Avif => ("AVIF", "avif"),
     };
     let mut dialog = app.dialog().file().add_filter(label, &[ext]);
     if let Some(dir) = current.parent().filter(|d| d.is_dir()) {

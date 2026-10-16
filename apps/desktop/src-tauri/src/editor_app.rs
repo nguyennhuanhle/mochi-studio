@@ -757,6 +757,28 @@ pub async fn player_save_frame(app: AppHandle, default_name: String) -> Result<O
     Ok(Some(path))
 }
 
+/// X11 (v2): copy khung hình hiện tại vào clipboard (không hỏi nơi lưu): ảnh tạm nằm trong bộ nhớ đệm
+/// của app, chỉ giữ ảnh của lần copy gần nhất.
+#[tauri::command]
+#[specta::specta]
+pub async fn player_copy_frame(app: AppHandle) -> Result<(), String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("clipboard");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if old.path().extension().is_some_and(|e| e == "png") {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
+    let path = dir.join(format!("mochi-frame-{}.png", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.state::<EditorAppState>().player_send(PlayerCommand::Snapshot { path: path.clone(), done: tx });
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(120)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|_| "trình phát không phản hồi".to_string())??;
+    crate::clipboard::clipboard_copy_image(path)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn player_step(state: State<'_, EditorAppState>, frames: i32) {

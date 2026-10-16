@@ -23,6 +23,8 @@ mochi-render = { path = "../../../crates/mochi-render" }
 mochi-preview = { path = "../../../crates/mochi-preview" }
 mochi-export = { path = "../../../crates/mochi-export" }
 mochi-captions = { path = "../../../crates/mochi-captions" }
+mochi-models = { path = "../../../crates/mochi-models" }
+mochi-analysis = { path = "../../../crates/mochi-analysis" }
 mochi-jobs = { path = "../../../crates/mochi-jobs" }
 uuid = { version = "1.11.1", features = ["v4"] }
 base64 = "0.22"
@@ -56,4 +58,7 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
     "Win32_Storage_Xps",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
 ] }
