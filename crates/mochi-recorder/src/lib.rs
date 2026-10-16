@@ -8,6 +8,7 @@ mod activity;
 pub mod app_audio;
 mod config;
 pub mod disk;
+pub mod draw;
 mod error;
 mod events;
 pub mod finalize;
@@ -24,3 +25,8 @@ pub use events::{
     FinishedRecording, RecorderEvent, RecorderState, RecorderWarning, RecordingStats,
 };
 pub use service::{FinishedPaths, RecorderService};
+
+/// "#RRGGBB" hợp lệ (màu nét vẽ gửi từ lớp vẽ).
+pub(crate) fn config_color_ok(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit())
+}

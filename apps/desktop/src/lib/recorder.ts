@@ -48,6 +48,12 @@ export function errorMessage(t: TFunction, e: RecorderError): string {
   }
 }
 
+/** R16 (v2): lỗi riêng khi quay bổ sung. */
+export function recorderErrorText(t: TFunction, e: RecorderError): string {
+  if (e.code === "internal" && e.detail === "projectExporting") return t("record.insertExporting");
+  return errorMessage(t, e);
+}
+
 export function warningMessage(t: TFunction, w: RecorderWarning): string {
   switch (w.code) {
     case "deviceLost":

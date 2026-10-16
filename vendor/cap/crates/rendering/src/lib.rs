@@ -3133,6 +3133,15 @@ pub(crate) struct DisplayLayout {
 }
 
 impl ProjectUniforms {
+    /// [MOCHI] Điểm chuẩn hóa 0–1 trên khung màn hình đã quay → pixel trên khung đầu ra (sau zoom / cắt /
+    /// đệm), cùng phép biến đổi mà con trỏ dùng. Mochi vẽ nét vẽ lúc quay (R12) theo đúng vị trí này.
+    pub fn mochi_screen_to_output(&self, uv: [f64; 2]) -> [f64; 2] {
+        let p = self.display.source_uv_to_target(XY::new(uv[0], uv[1]));
+        [p.x, p.y]
+    }
+}
+
+impl ProjectUniforms {
     /// 0..1 multiplier for recording-anchored overlays (captions, keyboard).
     /// A Fullscreen takeover hides the recording and pauses its clock, so the
     /// overlays fade with the display — they would otherwise hang frozen over

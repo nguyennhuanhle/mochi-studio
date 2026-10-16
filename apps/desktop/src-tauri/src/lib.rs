@@ -3,8 +3,10 @@
 
 mod analysis_app;
 mod captions_app;
+mod capture_exclude;
 mod clipboard;
 mod dev_snapshot;
+mod draw_app;
 mod editor_app;
 mod export_app;
 mod jobs_app;
@@ -13,6 +15,7 @@ mod recorder_app;
 mod schedule_app;
 mod settings;
 mod single_instance;
+mod teleprompter_app;
 
 use specta_typescript::Typescript;
 use tauri::Manager;
@@ -29,6 +32,9 @@ fn specta_builder() -> tauri_specta::Builder {
             recorder_app::recorder_thumbnail,
             recorder_app::recorder_state,
             recorder_app::recorder_start,
+            recorder_app::recorder_start_insert,
+            recorder_app::recorder_discard_recording,
+            recorder_app::recorder_keep_recording,
             recorder_app::recorder_pause,
             recorder_app::recorder_resume,
             recorder_app::recorder_stop,
@@ -106,6 +112,14 @@ fn specta_builder() -> tauri_specta::Builder {
             models_app::models_remove,
             analysis_app::analysis_suggest,
             analysis_app::analysis_cancel,
+            capture_exclude::capture_exclusion_supported,
+            teleprompter_app::teleprompter_open,
+            teleprompter_app::teleprompter_get,
+            teleprompter_app::teleprompter_save,
+            draw_app::draw_toggle,
+            draw_app::draw_set_interactive,
+            draw_app::draw_stroke,
+            draw_app::draw_clear,
             export_app::export_start,
             export_app::export_cancel,
             export_app::export_pick_path,
@@ -137,7 +151,8 @@ fn specta_builder() -> tauri_specta::Builder {
             jobs_app::JobsUpdate,
             jobs_app::CacheTrimmed,
             schedule_app::ScheduleEvent,
-            analysis_app::AnalysisProgress
+            analysis_app::AnalysisProgress,
+            draw_app::DrawToggle
         ])
 }
 

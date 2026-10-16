@@ -10,6 +10,7 @@
 
 use crate::{
     CaptureTarget, DeviceKind, KeystrokeMode, RecorderError, RecordingConfig, disk,
+    draw::StrokeInput,
     events::*,
     targets::resolve_target,
 };
@@ -188,7 +189,16 @@ impl RecorderService {
         };
 
         // Gói project: <root>/<Tên>.mochi/recordings/<id>/ (Vòng 2 thêm project.json).
-        let project_dir = unique_project_dir(&config.output_root, &name);
+        // R16 (v2): quay bổ sung → ghi vào gói đang mở (phải có project.json).
+        let project_dir = match &config.target_project {
+            Some(dir) => {
+                if !dir.join("project.json").is_file() {
+                    return Err(RecorderError::Internal { detail: format!("không thấy project {}", dir.display()) });
+                }
+                dir.clone()
+            }
+            None => unique_project_dir(&config.output_root, &name),
+        };
         let recording_id = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
         let recording_dir = project_dir.join("recordings").join(&recording_id);
         std::fs::create_dir_all(recording_dir.parent().unwrap()).map_err(RecorderError::internal)?;
@@ -201,7 +211,8 @@ impl RecorderService {
         let (actor, gate, mic_lock, camera_lock, tasks) = match result {
             Ok(v) => v,
             Err(e) => {
-                let _ = std::fs::remove_dir_all(&project_dir);
+                // Project có sẵn (R16) → chỉ bỏ thư mục bản quay vừa tạo.
+                let _ = std::fs::remove_dir_all(if config.target_project.is_some() { &recording_dir } else { &project_dir });
                 return Err(e);
             }
         };
@@ -433,6 +444,37 @@ impl RecorderService {
         Ok(())
     }
 
+    /// R12 (v2): một nét vẽ vừa xong trên lớp vẽ (chỉ nhận khi đang ghi hình, không nhận lúc tạm dừng).
+    /// Điểm chuẩn hóa theo màn hình chứa vùng quay → đổi sang khung bản quay theo kiểu vùng quay.
+    pub async fn add_stroke(&self, input: StrokeInput) -> Result<(), RecorderError> {
+        let mut phase = self.inner.phase.lock().await;
+        let Phase::Active(session) = &mut *phase else {
+            return Err(RecorderError::NotRecording);
+        };
+        if session.state != RecorderState::Recording || input.points.is_empty() {
+            return Err(RecorderError::NotRecording);
+        }
+        let Some(map) = crate::draw::FrameMap::for_target(&session.config.target) else {
+            return Err(RecorderError::TargetNotFound);
+        };
+        let drawn = input.points.last().map_or(0.0, |p| p[2] / 1000.0);
+        let start = (session.clock.elapsed().as_secs_f64() - drawn).max(0.0);
+        let stroke = map.stroke(&input, start);
+        session.activity.stroke(stroke);
+        Ok(())
+    }
+
+    /// R12 (v2): "Xóa hết" nét vẽ tại thời điểm hiện tại của bản quay.
+    pub async fn clear_strokes(&self) -> Result<(), RecorderError> {
+        let mut phase = self.inner.phase.lock().await;
+        let Phase::Active(session) = &mut *phase else {
+            return Err(RecorderError::NotRecording);
+        };
+        let t = session.clock.elapsed().as_secs_f64();
+        session.activity.clear_strokes(t);
+        Ok(())
+    }
+
     /// K-R2: thao tác duy nhất đổi nguồn được phép khi đang quay.
     pub async fn set_mic_muted(&self, muted: bool) -> Result<(), RecorderError> {
         let mut phase = self.inner.phase.lock().await;
@@ -488,10 +530,11 @@ impl RecorderService {
         if let Err(e) = session.actor.cancel().await {
             warn!("cancel actor: {e:#}");
         }
-        let project_dir = session.project_dir.clone();
+        // R16 (v2): hủy khi quay bổ sung → chỉ xóa bản quay mới, project giữ nguyên.
+        let doomed = if session.config.target_project.is_some() { session.recording_dir.clone() } else { session.project_dir.clone() };
         drop(session);
-        if let Err(e) = tokio::fs::remove_dir_all(&project_dir).await {
-            warn!("Không xóa được {}: {e}", project_dir.display());
+        if let Err(e) = tokio::fs::remove_dir_all(&doomed).await {
+            warn!("Không xóa được {}: {e}", doomed.display());
         }
         reset_global_capture_state();
         *self.inner.phase.lock().await = Phase::Idle;
@@ -555,6 +598,7 @@ impl RecorderService {
             duration_ms: duration.as_secs_f64() * 1000.0,
             segments: session.segments,
             too_short: duration < MIN_KEEP_DURATION,
+            into_project: session.config.target_project.is_some(),
         })
     }
 
@@ -562,6 +606,16 @@ impl RecorderService {
     /// Chỉ xóa thư mục `*.mochi` nằm trong `output_root`.
     pub async fn discard_finished(&self, output_root: &Path, project_dir: &Path) -> Result<(), RecorderError> {
         crate::finalize::remove_project_dir(output_root, project_dir).map_err(RecorderError::internal)
+    }
+
+    /// R16 (v2): bỏ một bản quay bổ sung vừa finalize (quá ngắn) — chỉ xóa `<gói>.mochi/recordings/<id>`.
+    pub fn discard_recording(recording_dir: &Path) -> Result<(), RecorderError> {
+        let parent = recording_dir.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str());
+        let pkg = recording_dir.parent().and_then(|p| p.parent()).and_then(|p| p.extension()).and_then(|e| e.to_str());
+        if parent != Some("recordings") || pkg != Some("mochi") || !recording_dir.join("recording-meta.json").is_file() {
+            return Err(RecorderError::Internal { detail: format!("không phải thư mục bản quay: {}", recording_dir.display()) });
+        }
+        std::fs::remove_dir_all(recording_dir).map_err(RecorderError::internal)
     }
 
     // ---------------- theo dõi trong lúc quay ----------------

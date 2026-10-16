@@ -106,6 +106,14 @@ impl Source {
         }
     }
 
+    /// R12 (v2): nét vẽ đang hiện (pixel khung đầu ra của bản quay).
+    pub fn strokes(&self) -> Vec<crate::strokes::RenderedStroke> {
+        match self {
+            Source::Polished(layer) => layer.last_strokes().to_vec(),
+            _ => vec![],
+        }
+    }
+
     pub fn is_hardware(&self) -> Option<bool> {
         match self {
             Source::Video(v) => Some(v.decoder.is_hardware_accelerated()),

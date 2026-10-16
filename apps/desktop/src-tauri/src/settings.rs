@@ -15,6 +15,8 @@ pub struct Hotkeys {
     pub stop: String,
     /// Hủy bản quay đang quay
     pub cancel: String,
+    /// R12 (v2): bật / tắt bút vẽ lên màn hình khi đang quay
+    pub draw: String,
 }
 
 impl Default for Hotkeys {
@@ -23,6 +25,7 @@ impl Default for Hotkeys {
             record_pause: "F9".into(),
             stop: "F10".into(),
             cancel: "Shift+F10".into(),
+            draw: "Ctrl+Shift+D".into(),
         }
     }
 }
@@ -52,6 +55,8 @@ pub struct Settings {
     pub schedule: Option<crate::schedule_app::ScheduledRecording>,
     /// R15 (v2): lần lỡ lịch chưa báo cho người dùng.
     pub missed_schedule: Option<crate::schedule_app::MissedSchedule>,
+    /// R14 (v2): ghi chú + tùy chọn teleprompter.
+    pub teleprompter: crate::teleprompter_app::TeleprompterSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -101,6 +106,7 @@ impl Default for Settings {
             brand: BrandTheme::default(),
             schedule: None,
             missed_schedule: None,
+            teleprompter: Default::default(),
         }
     }
 }

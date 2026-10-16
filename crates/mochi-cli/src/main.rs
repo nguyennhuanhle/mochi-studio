@@ -16,6 +16,7 @@ mod phase6_audio;
 mod phase6_captions;
 mod phase7_a;
 mod phase7_b;
+mod phase7_c;
 mod phase7_r15;
 mod editor_scenario;
 mod export_cmd;
@@ -136,6 +137,8 @@ enum Command {
     Phase7A,
     /// Phase 7 lượt B (v2): khoảng lặng / từ đệm / đứng yên / gõ phím + cắt nhiều đoạn
     Phase7B,
+    /// Phase 7 lượt C (v2): quay bổ sung vào project (chèn + quay cửa sổ thử vào gói)
+    Phase7C,
     /// R15 (v2): tự dừng / tự tạm dừng khi quay cửa sổ thử (không quay màn hình người dùng)
     Phase7R15,
     /// Phase 4: quay vùng 64×64 + webcam + mic (Tiêu chuẩn, 60 fps); người dùng rút thiết bị giữa chừng (R06, R07)
@@ -245,6 +248,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Phase6Captions => phase6_captions::run().await,
         Command::Phase7A => phase7_a::run().await,
         Command::Phase7B => phase7_b::run().await,
+        Command::Phase7C => phase7_c::run().await,
         Command::Phase7R15 => phase7_r15::run().await,
         Command::DeviceLoss { secs, camera, mic, pause_at, keep } => {
             device_scenario::run(secs, &camera, &mic, pause_at, keep).await

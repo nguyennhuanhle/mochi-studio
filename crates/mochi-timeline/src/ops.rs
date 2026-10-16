@@ -156,10 +156,14 @@ pub enum EditOp {
     /// theo. Một bước hoàn tác.
     #[serde(rename_all = "camelCase")]
     EditRanges { cuts: Vec<mochi_project::TimeRange>, speed_ranges: Vec<mochi_project::TimeRange>, speed: f64 },
+    /// R16 (v2): chèn khoảng trống tại `at` trên mọi track không khóa (đẩy các clip phía sau).
+    #[serde(rename_all = "camelCase")]
+    InsertGap { at: Ticks, duration: Ticks },
 }
 
 pub(crate) fn apply_in_place(p: &mut Project, op: &EditOp) -> Result<(), TimelineError> {
     match op {
+        EditOp::InsertGap { at, duration } => crate::warp::insert_gap(p, Ticks(at.0.max(0)), *duration)?,
         EditOp::EditRanges { cuts, speed_ranges, speed } => {
             let speed = if speed.is_finite() && *speed > 0.0 { *speed } else { 1.0 };
             let speeds: &[mochi_project::TimeRange] = if (speed - 1.0).abs() < 1e-9 { &[] } else { speed_ranges };

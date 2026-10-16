@@ -50,6 +50,14 @@ pub struct ExportAppState {
     running: Mutex<HashMap<String, Arc<ChildExport>>>,
 }
 
+impl ExportAppState {
+    /// Project (theo id) đang có lần xuất chạy hoặc chờ không — R16: không quay bổ sung vào project đang xuất.
+    pub fn busy(&self, project_id: &str) -> bool {
+        let q = self.queue.lock().unwrap();
+        q.running_of(project_id).is_some() || q.waiting_count(project_id) > 0
+    }
+}
+
 fn project_key(job: &ExportJob) -> String {
     job.project.id.clone()
 }

@@ -567,6 +567,15 @@ export default function Editor() {
         >
           {packing ? t("pack.progress", { pct: packing.total ? Math.round((packing.done / packing.total) * 100) : 0 }) : `📦 ${t("pack.button")}`}
         </button>
+        <button
+          title={t("record.insertHint")}
+          onClick={async () => {
+            await save();
+            navigate("/record", { state: { insertAt: playhead, projectName: view.project.name } });
+          }}
+        >
+          ● {t("record.insert")}
+        </button>
         <button className="primary" onClick={() => setExporting(true)} title="Ctrl+E">
           {t("export.button")}
         </button>

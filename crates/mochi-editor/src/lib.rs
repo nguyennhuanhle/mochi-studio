@@ -388,6 +388,28 @@ impl EditorSession {
         Ok(self.view())
     }
 
+    /// R16 (v2): bản quay bổ sung vừa ghi vào gói này (`recordings/<id>`) → thêm vào media bin và chèn tại
+    /// `at` trên track hình đầu tiên, đẩy mọi thứ phía sau (mọi track không khóa). Một bước hoàn tác.
+    pub fn insert_recording(&mut self, rec_dir: &Path, at: Ticks) -> Result<ProjectView, EditorError> {
+        let item = media::probe_recording(self.pkg.dir(), rec_dir)?;
+        let (id, len) = (item.id.clone(), item.duration);
+        let mut next = self.project.clone();
+        next.media.push(self.with_rel_path(item));
+        let at = Ticks(at.0.clamp(0, mochi_timeline::timeline_duration(&next).0));
+        next = mochi_timeline::apply(&next, &EditOp::InsertGap { at, duration: len })?;
+        let track = next
+            .tracks
+            .iter()
+            .find(|t| t.kind == mochi_project::TrackKind::Video && !t.locked)
+            .map(|t| t.id.clone());
+        next = mochi_timeline::apply(&next, &EditOp::AddClip { media_id: id.clone(), track_id: track, start: at })?;
+        next = polish_new_recording_clip(next, &id, rec_dir)?;
+        self.commit(next);
+        self.mark_major();
+        self.refresh_missing();
+        Ok(self.view())
+    }
+
     /// S04/E05: sinh lại vùng zoom tự động cho một clip bản quay. Vùng người dùng đã sửa
     /// (`auto = false`) được giữ nguyên; chỉ thay các vùng tự động.
     pub fn regenerate_zoom(&mut self, clip_id: &str) -> Result<ProjectView, EditorError> {
@@ -502,31 +524,39 @@ fn project_from_recordings(dir: &Path) -> Result<Project, EditorError> {
                 start: cursor,
             },
         )?;
-        // R08 + S04: clip mới mang bộ auto-polish mặc định + zoom tự động từ click/gõ phím.
-        // Không tạo được zoom → ghi lý do vào clip để UI báo và cho thử lại (không bỏ qua im lặng).
-        let zooms = mochi_project::autozoom::generate(&rec);
-        let clip = project.clips.iter().find(|c| c.media_id.as_deref() == Some(id.as_str())).cloned();
-        if let Some(mochi_project::Clip { id: clip_id, content: mochi_project::ClipContent::Recording { fx }, .. }) = clip {
-            let mut fx = fx;
-            // R13: highlight con trỏ đã bật ở màn thiết lập quay.
-            let side = mochi_project::sidecar::RecordingSidecar::read(&rec);
-            if let Some(h) = side.cursor_highlight {
-                fx.cursor.highlight = h.clamped();
-            }
-            // R08: tắt nền & khung lúc quay → clip trọn khung hình.
-            if side.no_frame {
-                fx.background.kind = mochi_project::BackgroundKind::None;
-            }
-            match zooms {
-                Ok(z) => fx.zoom.segments = z,
-                Err(e) => {
-                    tracing::warn!("autozoom: {e}");
-                    fx.zoom.auto_error = Some(e);
-                }
-            }
-            project = mochi_timeline::apply(&project, &EditOp::SetRecordingFx { clip_id, fx })?;
-        }
+        project = polish_new_recording_clip(project, &id, &rec)?;
         cursor = cursor + dur;
     }
     Ok(project)
+}
+
+/// R08 + S04: clip mới của bản quay `media_id` mang bộ auto-polish mặc định + zoom tự động từ click / gõ
+/// phím, highlight con trỏ và "không khung" đã chọn lúc quay. Không tạo được zoom → ghi lý do vào clip để
+/// UI báo và cho thử lại (không bỏ qua im lặng).
+fn polish_new_recording_clip(project: Project, media_id: &str, rec: &Path) -> Result<Project, EditorError> {
+    let zooms = mochi_project::autozoom::generate(rec);
+    let clip = project.clips.iter().find(|c| c.media_id.as_deref() == Some(media_id)).cloned();
+    let Some(mochi_project::Clip { id: clip_id, content: mochi_project::ClipContent::Recording { fx }, .. }) = clip else {
+        return Ok(project);
+    };
+    let mut fx = fx;
+    // R13: highlight con trỏ đã bật ở màn thiết lập quay.
+    let side = mochi_project::sidecar::RecordingSidecar::read(rec);
+    if let Some(h) = side.cursor_highlight {
+        fx.cursor.highlight = h.clamped();
+    }
+    // R08: tắt nền & khung lúc quay → clip trọn khung hình.
+    if side.no_frame {
+        fx.background.kind = mochi_project::BackgroundKind::None;
+    }
+    // R12 (v2): nét vẽ lúc quay → dữ liệu riêng của clip (sửa / ẩn / xóa được trong editor).
+    fx.strokes = side.strokes;
+    match zooms {
+        Ok(z) => fx.zoom.segments = z,
+        Err(e) => {
+            tracing::warn!("autozoom: {e}");
+            fx.zoom.auto_error = Some(e);
+        }
+    }
+    Ok(mochi_timeline::apply(&project, &EditOp::SetRecordingFx { clip_id, fx })?)
 }

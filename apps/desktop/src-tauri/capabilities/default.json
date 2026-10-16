@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Quyền cho cửa sổ chính và các cửa sổ phụ khi quay",
-  "windows": ["main", "recorder-bar", "countdown", "region-picker"],
+  "windows": ["main", "recorder-bar", "countdown", "region-picker", "teleprompter", "draw-overlay"],
   "permissions": ["core:default"]
 }

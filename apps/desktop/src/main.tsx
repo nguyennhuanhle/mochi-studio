@@ -11,6 +11,8 @@ import Record from "./routes/Record";
 import Recorded from "./routes/Recorded";
 import RecorderBar from "./routes/RecorderBar";
 import RegionPicker from "./routes/RegionPicker";
+import Teleprompter from "./routes/Teleprompter";
+import Draw from "./routes/Draw";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -20,6 +22,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <Route path="/recorder-bar" element={<RecorderBar />} />
         <Route path="/countdown" element={<Countdown />} />
         <Route path="/region-picker" element={<RegionPicker />} />
+        <Route path="/teleprompter" element={<Teleprompter />} />
+        <Route path="/draw" element={<Draw />} />
         {/* Cửa sổ chính */}
         <Route path="/" element={<MainShell><Home /></MainShell>} />
         <Route path="/record" element={<MainShell><Record /></MainShell>} />

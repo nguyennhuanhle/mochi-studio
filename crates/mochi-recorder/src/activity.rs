@@ -50,6 +50,19 @@ impl ActivityLog {
     }
 
     /// Đóng các khoảng còn mở ở cuối bản quay.
+    /// R12 (v2): thêm một nét vẽ (đã đổi sang tọa độ khung bản quay).
+    pub fn stroke(&mut self, s: mochi_project::Stroke) {
+        self.data.strokes.push(s);
+    }
+
+    /// R12 (v2): người quay bấm "Xóa hết" lúc `t` giây → mọi nét còn hiện biến mất tại đó.
+    pub fn clear_strokes(&mut self, t: f64) {
+        let at = mochi_project::Ticks::from_secs(t);
+        for s in self.data.strokes.iter_mut().filter(|s| s.cleared_at.is_none() && s.end().is_none_or(|e| e > at)) {
+            s.cleared_at = Some(at);
+        }
+    }
+
     pub fn finish(mut self, total: f64) -> RecordingSidecar {
         for (source, start) in self.open.drain(..) {
             if total > start {

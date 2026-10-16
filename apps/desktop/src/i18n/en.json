@@ -92,7 +92,12 @@
     "scheduleHint": "Mochi must be open at that time. If the computer sleeps or the app is closed, nothing is recorded late — you are told instead.",
     "scheduleMissed": "Missed the recording scheduled for {{at}}:",
     "missed_notRunning": "the computer was asleep or Mochi was not open.",
-    "missed_busy": "another recording was in progress."
+    "missed_busy": "another recording was in progress.",
+    "insert": "Record into project",
+    "insertHint": "Record a new take and insert it into this project at the playhead (pushes later clips back)",
+    "insertTitle": "Record into project",
+    "insertBanner": "The recording will be inserted into \"{{name}}\" at {{at}} (later clips move back). Cancelling leaves the project unchanged.",
+    "insertExporting": "This project is being exported — wait until the export finishes."
   },
   "bar": {
     "pause": "Pause",
@@ -104,7 +109,8 @@
     "paused": "Paused",
     "finalizing": "Saving…",
     "sourceOk": "{{name}}: recording",
-    "sourceLost": "{{name}}: disconnected"
+    "sourceLost": "{{name}}: disconnected",
+    "draw": "Draw on screen ({{key}})"
   },
   "region": {
     "hint": "Drag to select · Enter to confirm · Esc to cancel",
@@ -474,7 +480,8 @@
     "useSuggestion": "Use {{key}}",
     "hint": "Click a box, then press the new combination. Letter / number keys need Ctrl, Alt or Shift.",
     "duplicate": "{{key}} is assigned to two actions.",
-    "invalid": "{{key}} is not a valid shortcut."
+    "invalid": "{{key}} is not a valid shortcut.",
+    "draw": "Toggle the drawing pen while recording"
   },
   "backups": {
     "none": "No backups yet.",
@@ -822,5 +829,39 @@
     "cutHint": "Cut the picture and sound of the selected words on every track (Delete)",
     "selected": "{{n}} words · {{a}}–{{b}}",
     "hint": "Click a word to jump there, Shift+click to select a range, Delete to cut. Double-click to fix spelling (captions only)."
+  },
+  "tp": {
+    "open": "Teleprompter",
+    "openHint": "Open a scrolling notes window — it never shows up in the recording",
+    "unsupported": "Needs Windows 10 version 2004 or later (older versions show the window as a black box in the recording).",
+    "edit": "Edit notes",
+    "done": "Done",
+    "speed": "Speed",
+    "size": "Size",
+    "opacity": "Background",
+    "mirror": "Mirror",
+    "placeholder": "Paste or type your notes / script here…",
+    "empty": "No notes yet — click \"Edit notes\" to paste them."
+  },
+  "draw": {
+    "tool_pen": "Pen",
+    "tool_highlighter": "Highlighter",
+    "tool_arrow": "Arrow",
+    "tool_rectangle": "Box",
+    "width": "Width",
+    "keep": "Keep strokes",
+    "clear": "Clear all",
+    "done": "Done (Esc)"
+  },
+  "strokes": {
+    "title": "Drawings while recording ({{n}})",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "visible": "Show this stroke",
+    "color": "Colour",
+    "delete": "Delete stroke",
+    "width": "Width",
+    "hold": "Stays after drawing",
+    "untilCleared": "until cleared"
   }
 }

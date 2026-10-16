@@ -49,6 +49,40 @@ async recorderStart(config: RecordingConfig) : Promise<Result<FinishedPaths, Rec
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * R16 (v2): quay bổ sung vào project đang mở trong editor, chèn tại `at` khi dừng quay.
+ * Không cho khi project đang được xuất (luật KHÔNG THỂ của R16).
+ */
+async recorderStartInsert(config: RecordingConfig, at: Ticks) : Promise<Result<FinishedPaths, RecorderError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("recorder_start_insert", { config, at }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * R16 (v2): bỏ bản quay bổ sung quá ngắn (chỉ xóa thư mục bản quay đó, project giữ nguyên).
+ */
+async recorderDiscardRecording(recordingDir: string) : Promise<Result<null, RecorderError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("recorder_discard_recording", { recordingDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * R16 (v2): giữ bản quay bổ sung quá ngắn → chèn như thường.
+ */
+async recorderKeepRecording(recordingDir: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("recorder_keep_recording", { recordingDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async recorderPause() : Promise<Result<null, RecorderError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("recorder_pause") };
@@ -626,6 +660,63 @@ async analysisSuggest(options: AnalysisOptions) : Promise<Result<AnalysisResult,
 async analysisCancel() : Promise<void> {
     await TAURI_INVOKE("analysis_cancel");
 },
+/**
+ * R12 / R14 bị khóa trên máy này không — kèm build để UI giải thích.
+ */
+async captureExclusionSupported() : Promise<boolean> {
+    return await TAURI_INVOKE("capture_exclusion_supported");
+},
+/**
+ * Mở (hoặc đưa lên trước) cửa sổ teleprompter. Máy không loại được cửa sổ khỏi bản quay → lỗi
+ * "unsupported" (UI đã khóa nút kèm lý do). Phải là lệnh async: lệnh đồng bộ tạo cửa sổ bị treo trên Windows.
+ */
+async teleprompterOpen() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("teleprompter_open") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async teleprompterGet() : Promise<TeleprompterSettings> {
+    return await TAURI_INVOKE("teleprompter_get");
+},
+/**
+ * Chỉ ghi phần teleprompter (không đè các thiết lập khác đang được sửa ở cửa sổ chính).
+ */
+async teleprompterSave(value: TeleprompterSettings) : Promise<Result<TeleprompterSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("teleprompter_save", { value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async drawToggle() : Promise<void> {
+    await TAURI_INVOKE("draw_toggle");
+},
+/**
+ * Lớp vẽ chuyển chế độ: vẽ (nhận chuột) hoặc xuyên chuột.
+ */
+async drawSetInteractive(on: boolean) : Promise<void> {
+    await TAURI_INVOKE("draw_set_interactive", { on });
+},
+async drawStroke(stroke: StrokeInput) : Promise<Result<null, RecorderError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("draw_stroke", { stroke }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async drawClear() : Promise<Result<null, RecorderError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("draw_clear") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async exportStart(settings: ExportSettings) : Promise<Result<ExportJobInfo, ExportError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("export_start", { settings }) };
@@ -759,6 +850,7 @@ autosaveStatus: AutosaveStatus,
 cacheTrimmed: CacheTrimmed,
 captionsProgress: CaptionsProgress,
 closeSaveFailed: CloseSaveFailed,
+drawToggle: DrawToggle,
 exportEvent: ExportEvent,
 jobsUpdate: JobsUpdate,
 packProgress: PackProgress,
@@ -773,6 +865,7 @@ autosaveStatus: "autosave-status",
 cacheTrimmed: "cache-trimmed",
 captionsProgress: "captions-progress",
 closeSaveFailed: "close-save-failed",
+drawToggle: "draw-toggle",
 exportEvent: "export-event",
 jobsUpdate: "jobs-update",
 packProgress: "pack-progress",
@@ -1204,6 +1297,10 @@ export type DisplayInfo = { id: string; name: string; refreshRate: number; physi
  * Góc trên-trái theo pixel vật lý trên desktop ảo (để đặt cửa sổ overlay đúng màn hình).
  */
 physicalX: number; physicalY: number }
+/**
+ * Bật / tắt bút trên lớp vẽ.
+ */
+export type DrawToggle = null
 export type Duplicate = { path: string; existingMediaId: string }
 export type Easing = "linear" | "easeIn" | "easeOut" | "easeInOut"
 export type Edge = "start" | "end"
@@ -1302,7 +1399,11 @@ export type EditOp = { op: "addTrack"; kind: TrackKind } |
  * timeline cùng lúc trên MỌI track không khóa, phần sau dồn lại (ripple); phụ đề, marker dời / co
  * theo. Một bước hoàn tác.
  */
-{ op: "editRanges"; cuts: TimeRange[]; speedRanges: TimeRange[]; speed: number }
+{ op: "editRanges"; cuts: TimeRange[]; speedRanges: TimeRange[]; speed: number } | 
+/**
+ * R16 (v2): chèn khoảng trống tại `at` trên mọi track không khóa (đẩy các clip phía sau).
+ */
+{ op: "insertGap"; at: Ticks; duration: Ticks }
 export type EditorError = { code: "project"; error: ProjectError } | { code: "timeline"; error: TimelineError } | 
 /**
  * K-E4: media đang dùng trên timeline → cần xác nhận.
@@ -1436,7 +1537,11 @@ recordingDir: string; name: string; durationMs: number; segments: number;
 /**
  * Ngắn hơn 1 giây → UI hỏi giữ hay bỏ.
  */
-tooShort: boolean }
+tooShort: boolean; 
+/**
+ * R16 (v2): bản quay bổ sung vào project đang mở (không phải project mới).
+ */
+intoProject: boolean }
 export type FxPreset = { name: string; fx: RecordingFx }
 /**
  * Kết quả kiểm GPU lúc khởi động.
@@ -1466,7 +1571,11 @@ stop: string;
 /**
  * Hủy bản quay đang quay
  */
-cancel: string }
+cancel: string; 
+/**
+ * R12 (v2): bật / tắt bút vẽ lên màn hình khi đang quay
+ */
+draw: string }
 export type ImportReport = { imported: string[]; rejected: Rejected[]; duplicates: Duplicate[] }
 export type ImportResult = { report: ImportReport; view: ProjectView }
 export type JobState = "running" | "queued"
@@ -1770,7 +1879,12 @@ autoStopMinutes?: number;
  * R15 (v2): tự tạm dừng khi không có chuột / phím và không có tiếng nói trên mic trong N phút.
  * 0 = tắt (mặc định — luật KHÔNG THỂ của R15).
  */
-idlePauseMinutes?: number }
+idlePauseMinutes?: number; 
+/**
+ * R16 (v2): quay bổ sung vào gói project `.mochi` đang mở (None = tạo project mới như thường).
+ * Không bao giờ được nhớ lại cho lần quay sau.
+ */
+targetProject?: string | null }
 /**
  * Hiệu ứng gắn với clip quay (E05–E09). `mochi-render` dịch sang `cap_project::ProjectConfiguration`
  * để renderer của Cap vẽ. Giá trị mặc định = bộ "auto-polish" (R08).
@@ -1779,7 +1893,11 @@ export type RecordingFx = { background: BackgroundFx; cursor: CursorFx; camera: 
 /**
  * R09 / E10 (v1): hiện phím tắt đã ghi lên video.
  */
-keys: KeysFx }
+keys: KeysFx; 
+/**
+ * R12 (v2): nét vẽ lúc quay (dữ liệu riêng như con trỏ — sửa / xóa được, không đốt vào hình).
+ */
+strokes: Stroke[] }
 /**
  * Bản quay của Mochi (layout Cap) trong `recordings/<id>/`.
  */
@@ -1863,8 +1981,67 @@ schedule: ScheduledRecording | null;
 /**
  * R15 (v2): lần lỡ lịch chưa báo cho người dùng.
  */
-missedSchedule: MissedSchedule | null }
+missedSchedule: MissedSchedule | null; 
+/**
+ * R14 (v2): ghi chú + tùy chọn teleprompter.
+ */
+teleprompter: TeleprompterSettings }
 export type ShapeKind = "rectangle" | "ellipse" | "arrow" | "line"
+/**
+ * R12 (v2): một nét vẽ lên màn hình lúc quay. Tọa độ chuẩn hóa 0–1 theo khung bản quay; thời gian trong
+ * media (các segment nối liền).
+ */
+export type Stroke = { id: string; 
+/**
+ * Lúc bắt đầu vẽ (thời gian trong media).
+ */
+start: Ticks; tool: StrokeTool; 
+/**
+ * "#RRGGBB"
+ */
+color: string; 
+/**
+ * Độ dày, % cạnh ngắn của khung: 0,1–5.
+ */
+width: number; 
+/**
+ * Thời gian còn hiện sau khi vẽ xong (rồi mờ dần); None = hiện tới khi bị xóa hết / hết bản quay.
+ */
+hold?: Ticks | null; 
+/**
+ * Lúc người quay bấm "Xóa hết" (thời gian trong media).
+ */
+clearedAt?: Ticks | null; 
+/**
+ * Ẩn trong video (sửa trong editor).
+ */
+hidden?: boolean; points: StrokePoint[] }
+/**
+ * Một nét gửi từ lớp vẽ.
+ */
+export type StrokeInput = { tool: StrokeTool; 
+/**
+ * "#RRGGBB"
+ */
+color: string; 
+/**
+ * Độ dày, % cạnh ngắn của màn hình.
+ */
+width: number; 
+/**
+ * Giây còn hiện sau khi vẽ xong; None = tới khi bấm "Xóa hết".
+ */
+holdSecs: number | null; 
+/**
+ * [x, y, mili giây từ lúc bắt đầu nét], x / y chuẩn hóa 0–1 theo màn hình.
+ */
+points: ([number, number, number])[] }
+export type StrokePoint = { x: number; y: number; 
+/**
+ * Thời gian tính từ lúc bắt đầu nét.
+ */
+t: Ticks }
+export type StrokeTool = "pen" | "highlighter" | "arrow" | "rectangle"
 /**
  * Một đề xuất cắt / tăng tốc trên timeline.
  */
@@ -1911,6 +2088,23 @@ device: string;
  * Mức đỉnh 0..1 (biên độ) từ lần đọc trước.
  */
 peak: number }
+export type TeleprompterSettings = { text: string; 
+/**
+ * Tốc độ cuộn, pixel / giây: 5–200.
+ */
+speed: number; 
+/**
+ * Cỡ chữ (px): 16–96.
+ */
+fontSize: number; 
+/**
+ * Độ đục của nền: 0,3–1.
+ */
+opacity: number; 
+/**
+ * Lật gương (dùng với kính teleprompter).
+ */
+mirror: boolean }
 /**
  * Thời gian theo tick. Sang TS là `number`: 2^53 tick ≈ 147 ngày, đủ cho mọi project.
  */

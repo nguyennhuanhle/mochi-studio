@@ -590,6 +590,93 @@ pub struct RecordingFx {
     pub zoom: ZoomFx,
     /// R09 / E10 (v1): hiện phím tắt đã ghi lên video.
     pub keys: KeysFx,
+    /// R12 (v2): nét vẽ lúc quay (dữ liệu riêng như con trỏ — sửa / xóa được, không đốt vào hình).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub strokes: Vec<Stroke>,
+}
+
+/// R12 (v2): một nét vẽ lên màn hình lúc quay. Tọa độ chuẩn hóa 0–1 theo khung bản quay; thời gian trong
+/// media (các segment nối liền).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Stroke {
+    pub id: String,
+    /// Lúc bắt đầu vẽ (thời gian trong media).
+    pub start: Ticks,
+    pub tool: StrokeTool,
+    /// "#RRGGBB"
+    pub color: String,
+    /// Độ dày, % cạnh ngắn của khung: 0,1–5.
+    pub width: f64,
+    /// Thời gian còn hiện sau khi vẽ xong (rồi mờ dần); None = hiện tới khi bị xóa hết / hết bản quay.
+    #[serde(default)]
+    pub hold: Option<Ticks>,
+    /// Lúc người quay bấm "Xóa hết" (thời gian trong media).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleared_at: Option<Ticks>,
+    /// Ẩn trong video (sửa trong editor).
+    #[serde(default)]
+    pub hidden: bool,
+    pub points: Vec<StrokePoint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StrokePoint {
+    pub x: f64,
+    pub y: f64,
+    /// Thời gian tính từ lúc bắt đầu nét.
+    pub t: Ticks,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum StrokeTool {
+    #[default]
+    Pen,
+    Highlighter,
+    Arrow,
+    Rectangle,
+}
+
+/// Mờ dần trong 0,4 s cuối khi nét hết thời gian hiện.
+pub const STROKE_FADE: Ticks = Ticks(TICKS_PER_SECOND * 2 / 5);
+
+impl Stroke {
+    /// Thời gian vẽ nét.
+    pub fn drawn(&self) -> Ticks {
+        self.points.last().map_or(Ticks::ZERO, |p| p.t)
+    }
+
+    /// Lúc nét biến mất hẳn (None = không bao giờ trong bản quay).
+    pub fn end(&self) -> Option<Ticks> {
+        let faded = self.hold.map(|h| self.start + self.drawn() + h + STROKE_FADE);
+        match (faded, self.cleared_at) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Độ hiện (0–1) tại thời điểm `t` trong media.
+    pub fn alpha_at(&self, t: Ticks) -> f32 {
+        if self.hidden || t < self.start {
+            return 0.0;
+        }
+        if self.cleared_at.is_some_and(|c| t >= c) {
+            return 0.0;
+        }
+        match self.hold {
+            None => 1.0,
+            Some(h) => {
+                let fade_start = self.start + self.drawn() + h;
+                if t < fade_start {
+                    1.0
+                } else {
+                    (1.0 - (t - fade_start).secs() / STROKE_FADE.secs()).max(0.0) as f32
+                }
+            }
+        }
+    }
 }
 
 /// R09 / E10 (v1): overlay phím bấm (từ dữ liệu ghi phím của bản quay).
@@ -687,6 +774,7 @@ impl Default for RecordingFx {
             camera: CameraFx::default(),
             zoom: ZoomFx::default(),
             keys: KeysFx::default(),
+            strokes: vec![],
         }
     }
 }

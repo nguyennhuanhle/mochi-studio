@@ -15,7 +15,7 @@ import {
   type Ticks,
   type ZoomSegment,
 } from "../bindings";
-import { formatTimecode, secs, ticks } from "../lib/editor";
+import { formatTimecode, secs, ticks, TICKS_PER_SECOND } from "../lib/editor";
 import { Check, ColorField, Section, Select, Slider } from "./controls";
 import HighlightControls from "./HighlightControls";
 import PresetBar from "./PresetBar";
@@ -218,6 +218,45 @@ export default function RecordingInspector(props: {
           </>
         )}
       </Section>
+
+      {/* R12 (v2): nét vẽ lúc quay — dữ liệu riêng, sửa / ẩn / xóa từng nét. */}
+      {(fx.strokes?.length ?? 0) > 0 && (
+        <Section title={t("strokes.title", { n: fx.strokes!.length })} defaultOpen={false}>
+          <div className="row small">
+            <button onClick={() => set((f) => ({ ...f, strokes: (f.strokes ?? []).map((s) => ({ ...s, hidden: false })) }))}>{t("strokes.showAll")}</button>
+            <button onClick={() => set((f) => ({ ...f, strokes: (f.strokes ?? []).map((s) => ({ ...s, hidden: true })) }))}>{t("strokes.hideAll")}</button>
+          </div>
+          <ul className="plain-list stroke-list">
+            {fx.strokes!.map((s, i) => {
+              const edit = (patch: Partial<typeof s>) => set((f) => ({ ...f, strokes: (f.strokes ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+              return (
+                <li key={s.id} className="stack small">
+                  <div className="row">
+                    <input type="checkbox" checked={!s.hidden} aria-label={t("strokes.visible")} onChange={(e) => edit({ hidden: !e.target.checked })} />
+                    <span className="mono">{formatTimecode(s.start)}</span>
+                    <span>{t(`draw.tool_${s.tool}`)}</span>
+                    <input type="color" value={s.color} onChange={(e) => edit({ color: e.target.value.toUpperCase() })} aria-label={t("strokes.color")} />
+                    <span style={{ flex: 1 }} />
+                    <button className="link-btn" title={t("strokes.delete")} onClick={() => set((f) => ({ ...f, strokes: (f.strokes ?? []).filter((_, j) => j !== i) }))}>
+                      ✕
+                    </button>
+                  </div>
+                  <Slider label={t("strokes.width")} value={s.width} min={0.1} max={5} step={0.1} format={(v) => `${v.toFixed(1)}%`} onCommit={(width) => edit({ width })} />
+                  <Slider
+                    label={t("strokes.hold")}
+                    value={s.hold == null ? 0 : s.hold / TICKS_PER_SECOND}
+                    min={0}
+                    max={30}
+                    step={0.5}
+                    format={(v) => (v === 0 ? t("strokes.untilCleared") : `${v.toFixed(1)} s`)}
+                    onCommit={(v) => edit({ hold: v === 0 ? null : Math.round(v * TICKS_PER_SECOND) })}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      )}
 
       {/* R09 (v1): overlay phím bấm từ dữ liệu ghi phím. */}
       <Section title={t("keys.title")} defaultOpen={keys.enabled}>

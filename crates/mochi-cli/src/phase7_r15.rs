@@ -28,6 +28,7 @@ async fn session(root: &std::path::Path, id: &str, auto_stop: u32, idle: u32, li
         app_audio_only: false,
         auto_stop_minutes: auto_stop,
         idle_pause_minutes: idle,
+        target_project: None,
     };
     service.start(config, "R15".into()).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let t0 = Instant::now();

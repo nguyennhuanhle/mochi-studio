@@ -52,13 +52,27 @@ export default function Recorded() {
               <button
                 className="danger"
                 onClick={async () => {
+                  // R16: bản quay bổ sung → chỉ xóa bản quay mới, quay về project đang mở.
+                  if (rec.intoProject) {
+                    await commands.recorderDiscardRecording(rec.recordingDir);
+                    return open(rec.projectDir);
+                  }
                   await commands.recorderDiscard(rec.projectDir);
                   navigate("/record");
                 }}
               >
                 {t("common.discard")}
               </button>
-              <button className="primary" onClick={() => setAskShort(false)}>
+              <button
+                className="primary"
+                onClick={async () => {
+                  setAskShort(false);
+                  if (rec.intoProject) {
+                    await commands.recorderKeepRecording(rec.recordingDir);
+                    open(rec.projectDir);
+                  }
+                }}
+              >
                 {t("common.keep")}
               </button>
             </>

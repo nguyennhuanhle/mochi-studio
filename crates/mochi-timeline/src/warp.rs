@@ -174,6 +174,50 @@ pub(crate) fn apply(p: &mut Project, warp: &Warp) -> Result<(), TimelineError> {
     Ok(())
 }
 
+/// R16 (v2): chèn khoảng trống dài `len` tại `at` trên mọi track không khóa (để chèn bản quay bổ sung):
+/// clip có media cắt ngang `at` bị tách, mọi thứ từ `at` trở đi dời sau `len`; phụ đề, marker dời theo.
+pub(crate) fn insert_gap(p: &mut Project, at: Ticks, len: Ticks) -> Result<(), TimelineError> {
+    if len.0 < MIN_CLIP.0 {
+        return Err(TimelineError::Invalid { detail: "khoảng chèn quá ngắn".into() });
+    }
+    if let Some(t) = p.tracks.iter().filter(|t| t.locked).find(|t| p.clips.iter().any(|c| c.track_id == t.id && c.end() > at)) {
+        return Err(TimelineError::TrackLocked { track_id: t.id.clone() });
+    }
+    let mut out = Vec::with_capacity(p.clips.len() + 4);
+    for c in std::mem::take(&mut p.clips) {
+        let crosses = c.start.0 + MIN_CLIP.0 < at.0 && at.0 < c.end().0 - MIN_CLIP.0;
+        if rigid(&c) && crosses {
+            let (l, mut r) = split_clip(&c, at);
+            r.start = r.start + len;
+            out.push(l);
+            out.push(r);
+        } else {
+            let mut c = c;
+            if c.start >= at {
+                c.start = c.start + len;
+            }
+            out.push(c);
+        }
+    }
+    p.clips = out;
+    for m in p.markers.iter_mut().filter(|m| m.at >= at) {
+        m.at = m.at + len;
+    }
+    for c in &mut p.captions {
+        for w in c.words.iter_mut().filter(|w| w.start >= at) {
+            w.start = w.start + len;
+            w.end = w.end + len;
+        }
+        if c.start >= at {
+            c.start = c.start + len;
+            c.end = c.end + len;
+        } else if c.end > at {
+            c.end = c.end + len;
+        }
+    }
+    Ok(())
+}
+
 /// Tách bản sao `c` tại `at` (timeline) → (trái, phải), giống thao tác cắt clip.
 fn split_clip(c: &Clip, at: Ticks) -> (Clip, Clip) {
     let cut_src = c.source_time_at(at);

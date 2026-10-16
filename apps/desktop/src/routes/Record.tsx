@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   commands,
   events,
@@ -18,7 +18,8 @@ import {
   type WindowInfo,
   type ScheduledRecording,
 } from "../bindings";
-import { errorMessage } from "../lib/recorder";
+import { recorderErrorText } from "../lib/recorder";
+import { formatTimecode } from "../lib/editor";
 import { useCameraPreview, useMicLevel, useSystemAudioLevel } from "../lib/media";
 import Dialog from "../components/Dialog";
 import HotkeysDialog from "../components/HotkeysDialog";
@@ -34,6 +35,9 @@ type Tab = "display" | "window" | "area";
 export default function Record() {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<Settings | null>(null);
+  // R16 (v2): mở từ editor bằng "Quay bổ sung" → bản quay chèn vào project đang mở tại `insertAt`.
+  const insert = (useLocation().state as { insertAt?: number; projectName?: string } | null) ?? null;
+  const insertAt = insert?.insertAt ?? null;
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [windows, setWindows] = useState<WindowInfo[]>([]);
   const [devices, setDevices] = useState<DeviceList>({ mics: [], cameras: [] });
@@ -60,6 +64,12 @@ export default function Record() {
   const [autoStop, setAutoStop] = useState(0);
   const [idlePause, setIdlePause] = useState(0);
   const [schedule, setSchedule] = useState<ScheduledRecording | null>(null);
+  // R14 (v2): teleprompter cần loại cửa sổ khỏi bản quay (Windows 10 2004+).
+  const [excludeOk, setExcludeOk] = useState(true);
+  const [tpError, setTpError] = useState<string | null>(null);
+  useEffect(() => {
+    commands.captureExclusionSupported().then(setExcludeOk);
+  }, []);
   const [scheduleAt, setScheduleAt] = useState("");
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   useEffect(() => {
@@ -222,7 +232,7 @@ export default function Record() {
     // Nhả webcam/mic của phần xem trước để pipeline quay mở được thiết bị.
     cam.release();
     micLevel.release();
-    const res = await commands.recorderStart(currentConfig()!);
+    const res = insertAt !== null ? await commands.recorderStartInsert(currentConfig()!, insertAt) : await commands.recorderStart(currentConfig()!);
     setStarting(false);
     if (res.status === "error") setError(res.error);
   }
@@ -237,10 +247,10 @@ export default function Record() {
   return (
     <div className="page record-page">
       <header className="row">
-        <Link to="/" className="icon-link" aria-label={t("common.back")}>
+        <Link to={insertAt !== null ? "/editor" : "/"} className="icon-link" aria-label={t("common.back")}>
           ←
         </Link>
-        <h2 style={{ margin: 0 }}>{t("record.title")}</h2>
+        <h2 style={{ margin: 0 }}>{insertAt !== null ? t("record.insertTitle") : t("record.title")}</h2>
         <span style={{ flex: 1 }} />
         {/* R11: preset cấu hình quay có tên (chưa chọn vùng quay → không lưu được). */}
         <PresetBar
@@ -257,6 +267,9 @@ export default function Record() {
           cannotSave={currentConfig() ? undefined : t("preset.needTarget")}
         />
       </header>
+      {insertAt !== null && (
+        <div className="info-box small">{t("record.insertBanner", { name: insert?.projectName ?? "", at: formatTimecode(insertAt) })}</div>
+      )}
 
       {/* GPU / driver dưới mức tối thiểu: báo cả ở màn thiết lập quay (vẫn cho quay). */}
       <GpuWarning />
@@ -596,12 +609,25 @@ export default function Record() {
           )}
           {error && (
             <div className="error-box" role="alert">
-              {errorMessage(t, error)}
+              {recorderErrorText(t, error)}
               {error.code === "permissionDenied" && (
                 <button onClick={() => commands.openPrivacySettings(error.kind)}>{t("common.openSettings")}</button>
               )}
             </div>
           )}
+        </div>
+        <div className="stack" style={{ alignItems: "flex-end" }}>
+          <button
+            disabled={!excludeOk}
+            title={excludeOk ? t("tp.openHint") : t("tp.unsupported")}
+            onClick={async () => {
+              const r = await commands.teleprompterOpen();
+              setTpError(r.status === "error" ? t("tp.unsupported") : null);
+            }}
+          >
+            📜 {t("tp.open")}
+          </button>
+          {(!excludeOk || tpError) && <span className="muted small">{tpError ?? t("tp.unsupported")}</span>}
         </div>
         <button className="primary big" disabled={!targetValid || starting} onClick={start}>
           {starting ? t("record.starting") : `● ${t("record.start")}`}

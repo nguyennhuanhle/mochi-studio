@@ -785,6 +785,18 @@ pub fn player_step(state: State<'_, EditorAppState>, frames: i32) {
     state.player_send(PlayerCommand::Step(frames));
 }
 
+/// R16 (v2): chèn bản quay bổ sung vào phiên đang mở rồi gửi project mới cho trình phát.
+pub fn insert_recording(app: &AppHandle, rec_dir: &std::path::Path, at: Ticks) -> Result<ProjectView, EditorError> {
+    let state = app.state::<EditorAppState>();
+    let view = {
+        let mut guard = state.session.lock().unwrap();
+        let s = guard.as_mut().ok_or(mochi_project::ProjectError::NotFound)?;
+        s.insert_recording(rec_dir, at)?
+    };
+    state.sync_player();
+    Ok(view)
+}
+
 /// S04: ngay khi dừng quay, tạo sẵn project.json (auto-polish + zoom tự sinh) ở chế độ nền.
 pub fn precreate_project(app: &AppHandle, project_dir: PathBuf) {
     let handle = app.clone();

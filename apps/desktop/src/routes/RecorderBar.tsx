@@ -20,13 +20,18 @@ export default function RecorderBar() {
   /** R07: các nguồn của phiên quay (ngoài màn hình) và nguồn nào đang mất kết nối. */
   const [sources, setSources] = useState<DeviceKind[]>([]);
   const [lost, setLost] = useState<DeviceKind[]>([]);
+  // R12 (v2): bút vẽ lên màn hình (cần Windows 10 2004+ để lớp vẽ không lọt vào bản quay).
+  const [canDraw, setCanDraw] = useState(false);
+  const [drawKey, setDrawKey] = useState("");
 
   useEffect(() => {
     document.documentElement.classList.add("overlay-window");
     commands.recorderState().then((r) => r.status === "ok" && setState(r.data));
+    commands.captureExclusionSupported().then(setCanDraw);
     commands.settingsGet().then((s) => {
       const c = s.lastRecording;
       setHasMic(!!c?.mic);
+      setDrawKey(s.hotkeys.draw ?? "");
       setSources([...(c?.camera ? (["camera"] as const) : []), ...(c?.systemAudio ? (["systemAudio"] as const) : [])]);
     });
     let timer: number | undefined;
@@ -87,6 +92,17 @@ export default function RecorderBar() {
             onClick={() => commands.recorderSetMicMuted(!stats?.micMuted)}
           >
             {stats?.micMuted ? "🔇" : "🎙"}
+          </button>
+        )}
+        {canDraw && (
+          <button
+            className="icon-btn"
+            title={t("bar.draw", { key: drawKey })}
+            aria-label={t("bar.draw", { key: drawKey })}
+            disabled={busy || state !== "recording"}
+            onClick={() => commands.drawToggle()}
+          >
+            ✏
           </button>
         )}
         <button

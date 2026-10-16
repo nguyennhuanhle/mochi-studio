@@ -12,6 +12,7 @@ pub mod fx_map;
 mod gpu;
 mod overlays;
 mod shapes;
+pub mod strokes;
 mod sources;
 
 pub use gpu::{GpuCheck, GpuContext};
@@ -578,6 +579,7 @@ impl Renderer {
                     return;
                 };
                 let cursor = self.sources.get(&item.id).and_then(|s| s.cursor());
+                let strokes = self.sources.get(&item.id).map(|s| s.strokes()).unwrap_or_default();
                 let fit = (fw / frame.width as f32).min(fh / frame.height as f32);
                 let s = fit * tf.scale as f32 * m.scale;
                 let mut half = [frame.width as f32 * s / 2.0, frame.height as f32 * s / 2.0];
@@ -614,6 +616,21 @@ impl Renderer {
                 q.saturation = look.saturation as f32 / 100.0;
                 apply_motion(&mut q, m, opacity);
                 out.push(Layer::Quad { frame: Some(frame.clone()), q });
+                // R12 (v2): nét vẽ lúc quay — ảnh nhỏ bao quanh các nét, đặt theo pixel khung bản quay
+                // (cùng tâm / tỉ lệ / xoay của clip). Đổi mỗi frame khi đang vẽ / mờ dần → không cache.
+                if !strokes.is_empty()
+                    && let Some(r) = strokes::rasterize(&strokes)
+                {
+                    let k = [2.0 * half[0] / frame.width as f32, 2.0 * half[1] / frame.height as f32];
+                    let (lx, ly) = ((r.center[0] - frame.width as f32 / 2.0) * k[0], (r.center[1] - frame.height as f32 / 2.0) * k[1]);
+                    let (cs, sn) = (rotation.cos(), rotation.sin());
+                    let c = [center[0] + lx * cs - ly * sn, center[1] + lx * sn + ly * cs];
+                    let tex = upload_rgba(&self.gpu, &r.rgba, r.width, r.height, "mochi-strokes");
+                    let mut q = Quad::new(Mode::Image, c, [r.width as f32 * k[0] / 2.0, r.height as f32 * k[1] / 2.0]);
+                    q.rotation = rotation;
+                    apply_motion(&mut q, m, opacity);
+                    out.push(Layer::Quad { frame: Some(GpuFrame::whole(tex.create_view(&Default::default()), r.width, r.height)), q });
+                }
                 for mut q in device.over {
                     q.rotation = rotation;
                     apply_motion(&mut q, m, opacity);

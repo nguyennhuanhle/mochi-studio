@@ -42,6 +42,8 @@ pub struct RecordingSidecar {
     pub cursor_highlight: Option<crate::CursorHighlight>,
     /// R08: người quay tắt "nền & khung" → clip mới không có nền / khoảng đệm / bo góc / đổ bóng.
     pub no_frame: bool,
+    /// R12 (v2): nét vẽ lúc quay (tọa độ theo khung bản quay, thời gian trong bản quay).
+    pub strokes: Vec<crate::Stroke>,
 }
 
 impl RecordingSidecar {

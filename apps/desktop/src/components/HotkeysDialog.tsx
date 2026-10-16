@@ -4,7 +4,7 @@ import { commands, type HotkeyConflict, type Hotkeys } from "../bindings";
 import Dialog from "./Dialog";
 
 type Action = keyof Hotkeys;
-const ACTIONS: Action[] = ["recordPause", "stop", "cancel"];
+const ACTIONS: Action[] = ["recordPause", "stop", "cancel", "draw"];
 
 /** KeyboardEvent → accelerator của Tauri ("Ctrl+Shift+F9"). Chỉ bấm phím bổ trợ → null. */
 export function accelerator(e: KeyboardEvent): string | null {

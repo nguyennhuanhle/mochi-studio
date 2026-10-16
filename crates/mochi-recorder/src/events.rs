@@ -80,6 +80,8 @@ pub struct FinishedRecording {
     pub segments: u32,
     /// Ngắn hơn 1 giây → UI hỏi giữ hay bỏ.
     pub too_short: bool,
+    /// R16 (v2): bản quay bổ sung vào project đang mở (không phải project mới).
+    pub into_project: bool,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]

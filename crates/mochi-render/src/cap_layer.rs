@@ -30,6 +30,8 @@ pub struct CapRecordingLayer {
     fps: u32,
     /// Vị trí con trỏ (pixel khung vừa render, sau zoom) + độ hiện — cho spotlight / kính lúp (E06 v1).
     last_cursor: Option<([f64; 2], f32)>,
+    /// R12 (v2): nét vẽ đang hiện của frame vừa render, đã đổi sang pixel khung đầu ra (sau zoom).
+    last_strokes: Vec<crate::strokes::RenderedStroke>,
 }
 
 impl CapRecordingLayer {
@@ -81,6 +83,7 @@ impl CapRecordingLayer {
             cursor: vec![],
             fps,
             last_cursor: None,
+            last_strokes: vec![],
         })
     }
 
@@ -257,7 +260,28 @@ impl CapRecordingLayer {
         .await
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.last_cursor = self.layers.mochi_cursor();
+        // R12 (v2): nét vẽ — đổi từng điểm (chuẩn hóa theo khung màn hình đã quay) sang pixel khung đầu ra
+        // bằng đúng phép biến đổi của renderer (zoom / cắt / đệm); độ dày theo cạnh ngắn của màn hình sau zoom.
+        self.last_strokes.clear();
+        if !fx.strokes.is_empty() {
+            let map = |p: [f64; 2]| uniforms.mochi_screen_to_output(p);
+            let (o, x1, y1) = (map([0.0, 0.0]), map([1.0, 0.0]), map([0.0, 1.0]));
+            let short = ((x1[0] - o[0]).hypot(x1[1] - o[1])).min((y1[0] - o[0]).hypot(y1[1] - o[1])) as f32;
+            for (s, alpha, pts) in crate::strokes::visible(&fx.strokes, t) {
+                self.last_strokes.push(crate::strokes::RenderedStroke {
+                    tool: s.tool,
+                    rgb: crate::strokes::hex_rgb(&s.color),
+                    alpha,
+                    width: (s.width.clamp(0.1, 5.0) / 100.0) as f32 * short,
+                    points: pts.into_iter().map(|p| map(p)).map(|p| [p[0] as f32, p[1] as f32]).collect(),
+                });
+            }
+        }
         Ok(GpuFrame::whole(tex.create_view(&Default::default()), tex.width(), tex.height()))
+    }
+
+    pub fn last_strokes(&self) -> &[crate::strokes::RenderedStroke] {
+        &self.last_strokes
     }
 
     pub fn last_cursor(&self) -> Option<([f64; 2], f32)> {

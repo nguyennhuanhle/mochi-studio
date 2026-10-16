@@ -87,6 +87,10 @@ pub struct RecordingConfig {
     /// 0 = tắt (mặc định — luật KHÔNG THỂ của R15).
     #[serde(default)]
     pub idle_pause_minutes: u32,
+    /// R16 (v2): quay bổ sung vào gói project `.mochi` đang mở (None = tạo project mới như thường).
+    /// Không bao giờ được nhớ lại cho lần quay sau.
+    #[serde(default)]
+    pub target_project: Option<PathBuf>,
 }
 
 fn yes() -> bool {

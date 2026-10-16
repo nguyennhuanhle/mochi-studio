@@ -355,3 +355,20 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 .transcript .word.now { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
 .transcript .word.sel { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .transcript .word-edit { font: inherit; padding: 0 2px; }
+
+/* R14 (v2): teleprompter */
+.teleprompter { position: fixed; inset: 0; display: flex; flex-direction: column; color: #fff; }
+.teleprompter .tp-bar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; background: #0006; }
+.teleprompter .tp-bar input[type=range] { width: 90px; }
+.teleprompter .tp-text { flex: 1; overflow: hidden; padding: 16px 24px; line-height: 1.45; white-space: pre-wrap; cursor: pointer; }
+.teleprompter .tp-edit { flex: 1; margin: 8px; font-size: 16px; resize: none; background: #000a; color: #fff; border: 1px solid #fff3; border-radius: 8px; padding: 10px; }
+
+/* R12 (v2): lớp vẽ lúc quay */
+.draw-layer { position: fixed; inset: 0; pointer-events: none; }
+.draw-layer.on { pointer-events: auto; cursor: crosshair; }
+.draw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.draw-toolbar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); gap: 6px; padding: 8px 10px; border-radius: 12px; background: #1d1b26ee; color: #fff; box-shadow: 0 8px 30px #0008; cursor: default; }
+.draw-toolbar button.on { outline: 2px solid var(--accent); }
+.draw-toolbar .swatch { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid #fff6; }
+.draw-toolbar .sep { width: 1px; height: 22px; background: #fff3; }
+.stroke-list li { border-bottom: 1px solid var(--border); padding: 4px 0; }

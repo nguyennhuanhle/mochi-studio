@@ -92,7 +92,12 @@
     "scheduleHint": "Mochi phải đang mở lúc tới giờ. Máy ngủ hoặc app tắt thì app không quay bù, chỉ báo lại.",
     "scheduleMissed": "Đã lỡ lịch quay lúc {{at}}:",
     "missed_notRunning": "lúc đó máy đang ngủ hoặc Mochi chưa mở.",
-    "missed_busy": "lúc đó đang có một phiên quay khác."
+    "missed_busy": "lúc đó đang có một phiên quay khác.",
+    "insert": "Quay bổ sung",
+    "insertHint": "Quay một đoạn mới và chèn vào project này tại đầu phát (đẩy các clip phía sau)",
+    "insertTitle": "Quay bổ sung",
+    "insertBanner": "Bản quay sẽ được chèn vào project \"{{name}}\" tại {{at}} (các clip phía sau dời ra sau). Hủy quay thì project giữ nguyên.",
+    "insertExporting": "Project đang được xuất — chờ xuất xong rồi hãy quay bổ sung."
   },
   "bar": {
     "pause": "Tạm dừng",
@@ -104,7 +109,8 @@
     "paused": "Tạm dừng",
     "finalizing": "Đang lưu…",
     "sourceOk": "{{name}}: đang thu",
-    "sourceLost": "{{name}}: mất kết nối"
+    "sourceLost": "{{name}}: mất kết nối",
+    "draw": "Vẽ lên màn hình ({{key}})"
   },
   "region": {
     "hint": "Kéo để chọn vùng · Enter để xác nhận · Esc để hủy",
@@ -474,7 +480,8 @@
     "useSuggestion": "Dùng {{key}}",
     "hint": "Bấm vào ô rồi bấm tổ hợp phím mới. Phím chữ / số phải đi kèm Ctrl, Alt hoặc Shift.",
     "duplicate": "{{key}} đang được gán cho hai thao tác.",
-    "invalid": "Phím {{key}} không hợp lệ."
+    "invalid": "Phím {{key}} không hợp lệ.",
+    "draw": "Bật / tắt bút vẽ khi quay"
   },
   "backups": {
     "none": "Chưa có bản sao lưu nào.",
@@ -822,5 +829,39 @@
     "cutHint": "Cắt hình và tiếng của các chữ đã chọn trên mọi track (Delete)",
     "selected": "{{n}} chữ · {{a}}–{{b}}",
     "hint": "Bấm chữ để tua tới đó, Shift+bấm để chọn một đoạn, Delete để cắt. Bấm đúp để sửa chính tả (chỉ sửa phụ đề)."
+  },
+  "tp": {
+    "open": "Teleprompter",
+    "openHint": "Mở cửa sổ ghi chú tự cuộn — không lọt vào bản quay",
+    "unsupported": "Cần Windows 10 bản 2004 trở lên (bản cũ hơn làm cửa sổ hiện thành ô đen trong bản quay).",
+    "edit": "Sửa ghi chú",
+    "done": "Xong",
+    "speed": "Tốc độ",
+    "size": "Cỡ chữ",
+    "opacity": "Nền",
+    "mirror": "Lật gương",
+    "placeholder": "Dán hoặc gõ ghi chú / kịch bản của bạn vào đây…",
+    "empty": "Chưa có ghi chú — bấm \"Sửa ghi chú\" để dán nội dung."
+  },
+  "draw": {
+    "tool_pen": "Bút",
+    "tool_highlighter": "Bút dạ quang",
+    "tool_arrow": "Mũi tên",
+    "tool_rectangle": "Khung",
+    "width": "Độ dày",
+    "keep": "Giữ nét",
+    "clear": "Xóa hết",
+    "done": "Xong (Esc)"
+  },
+  "strokes": {
+    "title": "Nét vẽ lúc quay ({{n}})",
+    "showAll": "Hiện tất cả",
+    "hideAll": "Ẩn tất cả",
+    "visible": "Hiện nét này",
+    "color": "Màu",
+    "delete": "Xóa nét",
+    "width": "Độ dày",
+    "hold": "Hiện thêm sau khi vẽ",
+    "untilCleared": "tới khi xóa hết"
   }
 }

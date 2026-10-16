@@ -42,6 +42,72 @@ const checkbox = (rx: RegExp) => byText<HTMLLabelElement>("label.check", rx)?.qu
 export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2a") await roundA(c);
   if (mode === "v2b") await roundB(c);
+  if (mode === "v2c") await roundC(c);
+}
+
+/** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
+async function roundC({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  const before = await commands.settingsGet();
+  try {
+    // ---- R14: teleprompter ----
+    log.push(`R14 máy hỗ trợ loại cửa sổ khỏi bản quay: ${await commands.captureExclusionSupported()}`);
+    await commands.teleprompterSave({ ...before.teleprompter, text: "Xin chào, đây là ghi chú thử của Mochi.\nDòng thứ hai.\nDòng thứ ba.", speed: 60, fontSize: 30 });
+    const tp = await commands.teleprompterOpen();
+    log.push(`R14 mở teleprompter: ${tp.status}`);
+    await sleep(2500);
+    await snap("teleprompter", "v2c-1-teleprompter");
+    log.push(`R14 thiết lập đã lưu: ${JSON.stringify((await commands.teleprompterGet()).speed)}`);
+
+    // ---- R16: editor → "Quay bổ sung" → màn thiết lập có banner (không bấm quay) ----
+    const open = await commands.projectOpen(`${root}/phase7/ui/Bg.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    // R12: thêm hai nét vẽ giả vào clip bản quay để xem mục "Nét vẽ".
+    const v0 = (await commands.projectView())!;
+    const clip = v0.project.clips.find((x) => x.content.type === "recording")!;
+    if (clip.content.type === "recording") {
+      const pt = (x: number, y: number, t: number) => ({ x, y, t: Math.round(t * T) });
+      const fx = { ...clip.content.fx!, strokes: [
+        { id: "a", start: Math.round(0.5 * T), tool: "pen" as const, color: "#E2557B", width: 1, hold: Math.round(2 * T), hidden: false, points: [pt(0.3, 0.3, 0), pt(0.6, 0.35, 0.4)] },
+        { id: "b", start: Math.round(1.5 * T), tool: "arrow" as const, color: "#FFD54A", width: 0.6, hold: null, hidden: false, points: [pt(0.7, 0.7, 0), pt(0.5, 0.5, 0.3)] },
+      ] };
+      await commands.timelineApply({ op: "setRecordingFx", clipId: clip.id, fx });
+    }
+    navigate("/editor");
+    await sleep(6000);
+    const c2 = (await commands.projectView())!.project.clips.find((x) => x.content.type === "recording")!;
+    (window as unknown as { __mochiSelect?: (c: string | null, z: string | null) => void }).__mochiSelect?.(c2.id, null);
+    await sleep(800);
+    const sec = [...document.querySelectorAll<HTMLDetailsElement>("details.insp-section")].find((d) => /nét vẽ|drawings/i.test(d.querySelector("summary")?.textContent ?? ""));
+    if (sec) {
+      sec.open = true;
+      sec.scrollIntoView();
+    }
+    log.push(`R12 mục nét vẽ: ${sec ? sec.querySelector("summary")?.textContent : "KHÔNG THẤY"}; ${sec?.querySelectorAll(".stroke-list li").length ?? 0} dòng`);
+    await commands.playerSeek(Math.round(1.0 * T));
+    await sleep(1500);
+    await snap("main", "v2c-2-strokes");
+    sec?.querySelector<HTMLInputElement>(".stroke-list li input[type=checkbox]")?.click();
+    await sleep(800);
+    const c3 = (await commands.projectView())!.project.clips.find((x) => x.content.type === "recording")!;
+    log.push(`R12 bỏ chọn nét đầu → hidden = ${c3.content.type === "recording" ? c3.content.fx!.strokes?.[0]?.hidden : "?"}`);
+
+    byText<HTMLButtonElement>(".editor-top button", /quay bổ sung|record into/i)?.click();
+    await sleep(2500);
+    log.push(`R16 màn quay bổ sung: tiêu đề "${document.querySelector(".record-page h2")?.textContent}"; banner: ${document.querySelector(".record-page .info-box")?.textContent ?? "KHÔNG CÓ"}`);
+    document.querySelectorAll(".record-page .thumb img").forEach((i) => i.remove());
+    await snap("main", "v2c-3-insert-setup");
+    log.push(`R16 lần quay sau không nhớ "vào project": targetProject của cấu hình gần nhất = ${JSON.stringify((await commands.settingsGet()).lastRecording?.targetProject ?? null)}`);
+    navigate("/editor");
+    await sleep(1500);
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2c error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, teleprompter: before.teleprompter, lastRecording: before.lastRecording, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
 }
 
 /** Lượt B: "Tìm đoạn thừa" + transcript trên project giọng đọc tổng hợp (`mochi-cli phase7-b` tạo sẵn). */

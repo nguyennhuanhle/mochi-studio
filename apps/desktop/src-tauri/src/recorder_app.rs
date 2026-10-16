@@ -35,6 +35,10 @@ pub struct RecorderAppState {
     pub service: RecorderService,
     /// Màn hình đang quay (để đặt thanh điều khiển / đếm ngược đúng chỗ).
     active_display: std::sync::Mutex<Option<DisplayInfo>>,
+    /// R16 (v2): quay bổ sung — vị trí chèn trên timeline của project đang mở.
+    pub insert_at: std::sync::Mutex<Option<mochi_project::Ticks>>,
+    /// R12 (v2): vùng quay của phiên đang quay (lớp vẽ phủ đúng màn hình chứa nó).
+    pub active_target: std::sync::Mutex<Option<CaptureTarget>>,
 }
 
 impl RecorderAppState {
@@ -42,6 +46,8 @@ impl RecorderAppState {
         Self {
             service: RecorderService::new(),
             active_display: std::sync::Mutex::new(None),
+            insert_at: std::sync::Mutex::new(None),
+            active_target: std::sync::Mutex::new(None),
         }
     }
 }
@@ -80,9 +86,20 @@ fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
             RecorderState::Idle => {
                 close_window(app, COUNTDOWN);
                 close_window(app, RECORDER_BAR);
+                crate::draw_app::close(app);
                 restore_main(app);
             }
             RecorderState::Preparing | RecorderState::Finalizing => {}
+            }
+        }
+        RecorderEvent::Finished { recording } if recording.into_project => {
+            // R16 (v2): chèn ngay vào project đang mở (trước khi UI nhận sự kiện "finished" và mở lại
+            // editor). Bản quá ngắn → chờ người dùng chọn giữ / bỏ.
+            if !recording.too_short {
+                let at = app.state::<RecorderAppState>().insert_at.lock().unwrap().take().unwrap_or_default();
+                if let Err(e) = crate::editor_app::insert_recording(app, &recording.recording_dir, at) {
+                    tracing::warn!("không chèn được bản quay bổ sung: {e:?}");
+                }
             }
         }
         RecorderEvent::Finished { recording } => {
@@ -139,13 +156,54 @@ pub(crate) async fn start_recording(
     settings: &SettingsState,
     config: RecordingConfig,
 ) -> Result<FinishedPaths, RecorderError> {
+    // R16: "quay bổ sung vào project" không bao giờ được nhớ cho lần quay sau.
     settings
-        .update(|s| s.last_recording = Some(config.clone()))
+        .update(|s| s.last_recording = Some(RecordingConfig { target_project: None, ..config.clone() }))
         .ok();
     *state.active_display.lock().unwrap() = display_of(&config.target);
+    *state.active_target.lock().unwrap() = Some(config.target.clone());
     mochi_recorder::meter::system_audio_meter_stop();
     let name = chrono::Local::now().format("Mochi %Y-%m-%d %H.%M.%S").to_string();
     state.service.start(config, name).await
+}
+
+/// R16 (v2): quay bổ sung vào project đang mở trong editor, chèn tại `at` khi dừng quay.
+/// Không cho khi project đang được xuất (luật KHÔNG THỂ của R16).
+#[tauri::command]
+#[specta::specta]
+pub async fn recorder_start_insert(
+    app: AppHandle,
+    state: State<'_, RecorderAppState>,
+    settings: State<'_, SettingsState>,
+    mut config: RecordingConfig,
+    at: mochi_project::Ticks,
+) -> Result<FinishedPaths, RecorderError> {
+    let editor = app.state::<crate::editor_app::EditorAppState>();
+    let (dir, project_id) = editor
+        .with_session(|s| (s.dir().to_path_buf(), s.project().id.clone()))
+        .ok_or_else(|| RecorderError::Internal { detail: "chưa mở project".into() })?;
+    if app.state::<crate::export_app::ExportAppState>().busy(&project_id) {
+        return Err(RecorderError::Internal { detail: "projectExporting".into() });
+    }
+    config.target_project = Some(dir);
+    *state.insert_at.lock().unwrap() = Some(at);
+    start_recording(&state, &settings, config).await
+}
+
+/// R16 (v2): bỏ bản quay bổ sung quá ngắn (chỉ xóa thư mục bản quay đó, project giữ nguyên).
+#[tauri::command]
+#[specta::specta]
+pub fn recorder_discard_recording(state: State<'_, RecorderAppState>, recording_dir: PathBuf) -> Result<(), RecorderError> {
+    state.insert_at.lock().unwrap().take();
+    mochi_recorder::RecorderService::discard_recording(&recording_dir)
+}
+
+/// R16 (v2): giữ bản quay bổ sung quá ngắn → chèn như thường.
+#[tauri::command]
+#[specta::specta]
+pub fn recorder_keep_recording(app: AppHandle, state: State<'_, RecorderAppState>, recording_dir: PathBuf) -> Result<(), String> {
+    let at = state.insert_at.lock().unwrap().take().unwrap_or_default();
+    crate::editor_app::insert_recording(&app, &recording_dir, at).map(|_| ()).map_err(|e| format!("{e:?}"))
 }
 
 #[tauri::command]
@@ -306,7 +364,7 @@ pub fn hotkeys_set(
 ) -> Result<Vec<HotkeyConflict>, String> {
     use std::str::FromStr;
     use tauri_plugin_global_shortcut::Shortcut;
-    let keys = [&hotkeys.record_pause, &hotkeys.stop, &hotkeys.cancel];
+    let keys = [&hotkeys.record_pause, &hotkeys.stop, &hotkeys.cancel, &hotkeys.draw];
     let mut parsed = Vec::new();
     for k in keys {
         if k.trim().is_empty() {
@@ -376,16 +434,8 @@ pub fn output_root(app: &AppHandle, settings: &SettingsState) -> PathBuf {
 }
 
 fn display_of(target: &CaptureTarget) -> Option<DisplayInfo> {
-    let displays = targets::list_displays();
-    let id = match target {
-        CaptureTarget::Display { id } => Some(id.clone()),
-        CaptureTarget::Area { display_id, .. } => Some(display_id.clone()),
-        CaptureTarget::Window { .. } => None,
-    };
-    match id {
-        Some(id) => displays.into_iter().find(|d| d.id == id),
-        None => displays.into_iter().next(),
-    }
+    // Cửa sổ: màn hình chứa cửa sổ đó (R12 v2 — thanh điều khiển và lớp vẽ cùng một màn hình).
+    mochi_recorder::draw::display_for(target).or_else(|| targets::list_displays().into_iter().next())
 }
 
 /// Cửa sổ trong suốt, không viền, luôn trên cùng, không hiện trên taskbar.
@@ -416,9 +466,9 @@ fn show_recorder_bar(app: &AppHandle) {
         return;
     };
     // R07: thanh điều khiển không lọt vào bản quay.
-    window.set_content_protected(true).ok();
+    crate::capture_exclude::exclude(&window);
     place_on_active_display(app, &window, Placement::BottomCenter);
-    window.show().ok();
+    crate::capture_exclude::show(&window);
 }
 
 fn show_countdown(app: &AppHandle) {
@@ -432,10 +482,10 @@ fn show_countdown(app: &AppHandle) {
     else {
         return;
     };
-    window.set_content_protected(true).ok();
+    crate::capture_exclude::exclude(&window);
     window.set_ignore_cursor_events(true).ok();
     place_on_active_display(app, &window, Placement::Center);
-    window.show().ok();
+    crate::capture_exclude::show(&window);
 }
 
 enum Placement {
@@ -467,14 +517,14 @@ fn place_on_active_display(app: &AppHandle, window: &WebviewWindow, placement: P
 fn hide_main_for_recording(app: &AppHandle) {
     if let Some(main) = app.get_webview_window(MAIN) {
         // Phòng khi người dùng mở lại cửa sổ chính trong lúc quay: vẫn không lọt vào bản quay.
-        main.set_content_protected(true).ok();
+        crate::capture_exclude::exclude(&main);
         main.minimize().ok();
     }
 }
 
 fn restore_main(app: &AppHandle) {
     if let Some(main) = app.get_webview_window(MAIN) {
-        main.set_content_protected(false).ok();
+        crate::capture_exclude::release(&main);
         main.unminimize().ok();
         main.show().ok();
         main.set_focus().ok();
@@ -494,6 +544,8 @@ enum HotkeyAction {
     RecordPause,
     Stop,
     Cancel,
+    /// R12 (v2): bật / tắt bút vẽ.
+    Draw,
 }
 
 fn apply_hotkeys(app: &AppHandle) -> Vec<HotkeyConflict> {
@@ -501,11 +553,12 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<HotkeyConflict> {
     gs.unregister_all().ok();
     let hotkeys = app.state::<SettingsState>().get().hotkeys;
     let mut conflicts = Vec::new();
-    let ours = [hotkeys.record_pause.clone(), hotkeys.stop.clone(), hotkeys.cancel.clone()];
+    let ours = [hotkeys.record_pause.clone(), hotkeys.stop.clone(), hotkeys.cancel.clone(), hotkeys.draw.clone()];
     for (accel, action) in [
         (hotkeys.record_pause, HotkeyAction::RecordPause),
         (hotkeys.stop, HotkeyAction::Stop),
         (hotkeys.cancel, HotkeyAction::Cancel),
+        (hotkeys.draw, HotkeyAction::Draw),
     ] {
         if accel.trim().is_empty() {
             continue;
@@ -572,6 +625,10 @@ async fn run_hotkey(app: AppHandle, action: HotkeyAction) {
         (HotkeyAction::Stop, RecorderState::Countdown) => service.cancel().await,
         (HotkeyAction::Stop, s) if s.is_active() => service.stop().await.map(|_| ()),
         (HotkeyAction::Cancel, s) if s.is_active() => service.cancel().await,
+        (HotkeyAction::Draw, _) => {
+            crate::draw_app::toggle(&app).await;
+            Ok(())
+        }
         _ => Ok(()),
     };
     if let Err(e) = result {
