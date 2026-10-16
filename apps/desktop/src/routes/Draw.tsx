@@ -36,7 +36,14 @@ export default function Draw() {
 
   useEffect(() => {
     commands.drawSetInteractive(on);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOn(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOn(false);
+      // R12: phím xóa hết nét (khi đang bật bút).
+      if (on && (e.key === "Delete" || e.key === "Backspace")) {
+        strokes.current = [];
+        commands.drawClear();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [on]);
@@ -124,7 +131,7 @@ export default function Draw() {
               commands.drawClear();
             }}
           >
-            {t("draw.clear")}
+            {t("draw.clear")} (Del)
           </button>
           <button className="primary" onClick={() => setOn(false)}>
             {t("draw.done")}

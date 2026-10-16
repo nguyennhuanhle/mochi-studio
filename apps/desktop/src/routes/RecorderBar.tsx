@@ -21,7 +21,7 @@ export default function RecorderBar() {
   const [sources, setSources] = useState<DeviceKind[]>([]);
   const [lost, setLost] = useState<DeviceKind[]>([]);
   // R12 (v2): bút vẽ lên màn hình (cần Windows 10 2004+ để lớp vẽ không lọt vào bản quay).
-  const [canDraw, setCanDraw] = useState(false);
+  const [canDraw, setCanDraw] = useState<boolean | null>(null);
   const [drawKey, setDrawKey] = useState("");
 
   useEffect(() => {
@@ -44,8 +44,10 @@ export default function RecorderBar() {
         if (w.code === "deviceRestored") setLost((l) => l.filter((k) => k !== w.kind));
         setWarning(payload.warning);
         clearTimeout(timer);
-        timer = window.setTimeout(() => setWarning(null), isSevere(payload.warning) ? 12000 : 6000);
+        // R15 (v2): "đã tạm dừng vì không có thao tác" giữ nguyên tới khi người dùng chọn quay tiếp / dừng.
+        if (w.code !== "idlePaused") timer = window.setTimeout(() => setWarning(null), isSevere(payload.warning) ? 12000 : 6000);
       }
+      if (payload.type === "stateChanged" && payload.state !== "paused") setWarning((w) => (w?.code === "idlePaused" ? null : w));
     });
     return () => {
       un.then((f) => f());
@@ -94,12 +96,13 @@ export default function RecorderBar() {
             {stats?.micMuted ? "🔇" : "🎙"}
           </button>
         )}
-        {canDraw && (
+        {/* Máy không loại được cửa sổ khỏi bản quay (Windows < 10 2004) → khóa kèm lý do. */}
+        {canDraw !== null && (
           <button
             className="icon-btn"
-            title={t("bar.draw", { key: drawKey })}
+            title={canDraw ? t("bar.draw", { key: drawKey }) : t("tp.unsupported")}
             aria-label={t("bar.draw", { key: drawKey })}
-            disabled={busy || state !== "recording"}
+            disabled={!canDraw || busy || state !== "recording"}
             onClick={() => commands.drawToggle()}
           >
             ✏
