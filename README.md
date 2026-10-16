@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
   <img alt="Built with Rust and Tauri" src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%20v2-orange">
-  <img alt="Status: preview" src="https://img.shields.io/badge/status-0.2%20preview-yellow">
+  <img alt="Status: preview" src="https://img.shields.io/badge/status-0.3%20preview-yellow">
 </p>
 
 <p align="center">
@@ -32,6 +32,7 @@ Everything runs locally. There is no account, no cloud upload, and no telemetry.
 ## Contents
 
 - [Features](#features)
+- [What's new in 0.3](#whats-new-in-03)
 - [Status](#status)
 - [Getting started](#getting-started)
 - [Default shortcuts](#default-shortcuts)
@@ -54,6 +55,12 @@ Everything runs locally. There is no account, no cloud upload, and no telemetry.
 - **Window recording that follows the window** when you move it, with an option to capture **only that app's audio** (Windows 10 2004 or later), so notifications from other apps stay out.
 - **Recording presets**: save named setups (area, sources, quality, countdown) and switch between them in one click.
 - **Resilient by design**: fragmented MP4 recording with crash recovery, a safe stop when the disk fills up, and recording continues if a webcam or microphone is unplugged (the lost range is marked on the timeline).
+- **Draw on the screen while recording** (pen, highlighter, arrow, box). Strokes are stored as data, so you can recolor, retime or delete them later.
+- **Teleprompter**: a floating, auto-scrolling notes window (speed, size, mirror mode) that never appears in the recording.
+- **Scheduled start, auto-stop after N minutes**, and an opt-in **pause when idle** (no mouse, keyboard or speech).
+- **Record into the open project**: the new recording is inserted at the playhead in one undo step.
+- **Replay buffer**: keep the last 30 seconds to 5 minutes in a rolling buffer and save it as a project with one shortcut.
+- **Step recording** (opt-in): every click becomes a step with a screenshot and the name of the button you clicked, for step-by-step guides.
 
 ### Auto-polish
 When you stop recording, the project opens straight in the editor, already polished:
@@ -79,6 +86,14 @@ When you stop recording, the project opens straight in the editor, already polis
 - **Local subtitles** with Whisper (the model is downloaded only after you agree): edit text and timing, style them, word-by-word animated captions, SRT / VTT import and export.
 - Freeze frames, markers, clip groups, magnetic tracks, a brand theme (colors and font) and saved effect presets.
 - Missing-media detection with relinking by folder, automatic proxies for 4K media, autosave every 60 seconds, and 10 rolling backups.
+- **Edit by transcript**: click a word to jump there, select words and delete them to cut the video (on every unlocked track, captions and markers move with it).
+- **Find filler words and silences**, and **speed up typing or idle stretches**, from a reviewable list.
+- **Find sensitive information** (emails, phone numbers, API keys, card numbers, your own keywords) with on-device OCR that reads Vietnamese, and blur it with regions that follow scrolling text; **blur a moving object** by boxing it once.
+- Speed changes **keep the voice pitch**; a stronger **deep-learning voice clean-up** (DPDFNet) next to the classic noise reduction.
+- Brand kit: **logo watermark**, intro / outro templates, a bundled CC0 **music library** with loop-to-fit, and **animated gradient backgrounds**.
+- **Style track**: change background, padding, corners or cursor style for part of a recording with smooth transitions; **smart webcam** that frames your face, hides when you are silent and moves away from the cursor.
+- **Speaker labels** for captions, and **title / chapter / summary suggestions** from a local language model (only what was said; you review before applying).
+- A **Ctrl+K command palette** for every editor action.
 
 ### Export
 - **MP4** with H.264, plus HEVC and AV1 when your GPU supports them; presets for YouTube 1080p, 4K and 9:16 social video.
@@ -87,14 +102,28 @@ When you stop recording, the project opens straight in the editor, already polis
 - **Audio only** (M4A / MP3), **WebM with a transparent background**, subtitles burned in or as an `.srt` file next to the video.
 - **Batch export** several projects, or one file per marker; save the current frame as PNG; pack a project with all its media into a `.zip` for another computer.
 - Export runs in a **separate process**: you can keep editing, cancel at any time, and queue several exports.
+- **Chapters from markers**: copy a YouTube-ready list and write chapters into the MP4.
+- **Animated WebP** (with transparency) and **animated AVIF**.
+- **Copy to clipboard**: the exported video file, or the current frame as an image.
+- **Step-by-step guides** to HTML (single file), Markdown, PDF and Word (.docx).
+
+### Screenshots
+- Capture an area, a window or the full screen with a global shortcut, on a frozen screen.
+- **Scrolling capture** stitches a long page into one image.
+- An **image annotator**: arrows, shapes, callouts, text, blur / pixelate, numbered steps and crop; save as PNG / JPG, copy, or add to the open project. The original image is never changed.
+
+## What's new in 0.3
+
+Version 0.3 adds the group A and group B features above: editing by transcript, filler / silence removal, sensitive-information blur, drawing while recording, teleprompter, replay buffer, screenshots and annotation, step-by-step guides, smart webcam, style track, speaker labels and local AI suggestions. See [CHANGELOG.md](CHANGELOG.md) for the full list.
+
+Optional AI models are downloaded only when you first use the feature that needs them, and are checked with SHA-256: OCR (~20 MB), speaker recognition (28 MB), the language model for suggestions (1.4 GB) and Whisper for captions.
 
 ## Status
 
-Mochi Studio is a **preview (0.2)**. Every use case planned for the first usable version (MVP) and for the full version (v1) is implemented. It has not had broad testing on many machines yet, so expect rough edges and please [report issues](../../issues).
+Mochi Studio is a **preview (0.3)**. Every use case planned for the first usable version (MVP), the full version (v1) and the v2 feature set is implemented. It has not had broad testing on many machines yet, so expect rough edges and please [report issues](../../issues).
 
 - **Supported:** Windows 10 (1903 or later) and Windows 11, 64-bit.
 - **Not yet:** macOS (planned later, since the capture layer is already abstracted) and Linux.
-- **Later:** drawing on the screen while recording, and editing a video by editing its transcript.
 
 The interface is available in **English** and **Vietnamese** and follows the system language by default.
 
@@ -120,6 +149,10 @@ Recordings are saved to `Videos\Mochi Studio\` by default.
 | Start recording / pause / resume | <kbd>F9</kbd> |
 | Stop recording | <kbd>F10</kbd> |
 | Cancel recording | <kbd>Shift</kbd>+<kbd>F10</kbd> |
+| Draw on the screen while recording | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> |
+| Take a screenshot | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> |
+| Save the replay buffer | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> |
+| Command palette (editor) | <kbd>Ctrl</kbd>+<kbd>K</kbd> |
 | Play / pause | <kbd>Space</kbd> |
 | Previous / next frame (10 frames with <kbd>Shift</kbd>) | <kbd>←</kbd> / <kbd>→</kbd> |
 | Go to start | <kbd>Home</kbd> |
@@ -131,7 +164,7 @@ Recordings are saved to `Videos\Mochi Studio\` by default.
 | Add a marker | <kbd>M</kbd> |
 | Export | <kbd>Ctrl</kbd>+<kbd>E</kbd> |
 
-You can rebind the recording shortcuts from the recording setup screen. If another app already uses a key, Mochi Studio suggests a free alternative.
+You can rebind the global shortcuts (recording, drawing, screenshot, replay buffer) from the recording setup screen. If another app already uses a key, Mochi Studio suggests a free alternative.
 
 ## Building from source
 
@@ -171,6 +204,7 @@ cargo run -p mochi-cli -- --help                           # all commands (expor
 cargo check --workspace --tests
 pnpm --dir apps/desktop typecheck
 cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml check bans licenses sources
+cargo deny --manifest-path crates/mochi-llm/Cargo.toml check bans licenses sources
 ```
 
 ## Architecture
@@ -186,6 +220,11 @@ crates/
   mochi-preview/       native preview surface (child HWND + wgpu swapchain), audio-clocked player
   mochi-export/        MP4 / GIF export in a child process, encoder probing, per-project queue
   mochi-jobs/          background jobs: proxies, thumbnails, waveforms, cache management
+  mochi-analysis/      on-device analysis: silences and filler words, OCR, voice clean-up, face detection,
+                       speaker labels, object tracking, scroll stitching
+  mochi-models/        catalog of optional AI models (pinned URLs, SHA-256)
+  mochi-guide/         step-by-step guides and their HTML / Markdown / Word / PDF export
+  mochi-llm/           separate helper process running the local language model (llama.cpp)
   mochi-cli/           developer CLI for real-world testing
 vendor/cap/            vendored crates from Cap (capture, encoding, cursor rendering), with local patches
 vendor/wgpu-hal/       patched wgpu-hal
@@ -205,6 +244,8 @@ A few design decisions:
 - It contains no telemetry and no automatic crash reporting.
 - This is enforced at build time: [`deny.toml`](deny.toml) bans HTTP clients, HTTP servers, WebSocket libraries and telemetry crates from the dependency graph, and `cargo deny` fails the build if one sneaks in.
 - Keystroke capture is off by default, and capturing every key requires an explicit opt-in with a warning.
+- Optional AI models are downloaded only after you agree, from pinned URLs, and verified with SHA-256. Your recordings, transcripts and screenshots are never sent anywhere; text read by OCR is not saved in the project.
+- Step recording and the replay buffer are opt-in. Step recording never reads password fields or what you type into text boxes; turning the replay buffer off deletes the buffered data immediately.
 
 ## Contributing
 

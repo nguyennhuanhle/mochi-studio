@@ -3,6 +3,55 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-10-16
+
+The v2 feature set. Projects are saved with schema version 3; version 0.2 cannot open them, and 0.2 projects are upgraded automatically (a backup is kept). The installer is about 15 MB larger (bundled voice clean-up, voice activity and face detection models, music library) and now ships the `mochi-llm.exe` helper. Optional AI models are downloaded only after you agree and are checked with SHA-256.
+
+### Changed
+- Changing clip speed now keeps the voice pitch by default, including in older projects (it used to sound "chipmunk"-like at 2×). Turn "Keep pitch" off per clip for the old sound.
+
+### Recording
+- Draw on the screen while recording (pen, highlighter, arrow, box; Ctrl+Shift+D). Strokes are stored as data and can be recolored, retimed, hidden or deleted in the editor.
+- Teleprompter window: auto-scroll, speed, font size, background, mirror mode; excluded from capture.
+- Scheduled start, auto-stop after N minutes, and an opt-in pause when there is no mouse, keyboard or speech for N minutes.
+- Record into the open project: the new recording is inserted at the playhead in one undo step.
+- Replay buffer: keep the last 30 s – 5 min and save it as a new project with Ctrl+Shift+F10 or the Save button; turning it off deletes the buffered data.
+- Opt-in step recording: a screenshot, the click position and the clicked element's name (UI Automation) for each click; password fields and text input are never read.
+- Windows excluded from capture use `WS_EX_LAYERED` on Windows versions before 11 22H2, where the exclusion flag could otherwise be ignored.
+
+### Screenshots
+- Area / window / full-screen capture on a frozen screen (Ctrl+Shift+F8), scrolling capture, and an image annotator (arrows, shapes, callouts, text, blur, pixelate, numbered steps, crop) that saves to a new file and can copy to the clipboard or add the image to the open project.
+
+### Editing
+- Transcript panel: click a word to seek, select and delete words to cut on every unlocked track (captions and markers move with the cut); spelling fixes only change captions.
+- Find filler words and silences; speed up typing and idle stretches. Everything is reviewed in a list and applied in one undo step.
+- Find sensitive information with on-device OCR that reads Vietnamese (emails, phone numbers, API keys / tokens, card numbers, your keywords) and blur it with regions that follow scrolling text. Text read by OCR is never stored.
+- Blur a moving object: box it once at the playhead and the blur follows it; a marker shows where tracking was lost.
+- "Clean voice (strong)": deep-learning noise and reverb reduction (DPDFNet, bundled).
+- Brand kit: logo watermark, three intro / outro templates, a CC0 music library with loop-to-fit, animated gradient backgrounds.
+- Style track: change background, padding, corners or cursor style for part of a recording, with smooth transitions.
+- Smart webcam: frame the face, hide while silent, move away from the cursor.
+- Cursor tilt, return-to-start for loops, webcam size while zoomed, and "ignore single clicks" for auto-zoom.
+- Speaker labels for captions (rename, show in captions and SRT / VTT).
+- Title, chapter and summary suggestions from a local language model (Qwen3.5-2B, run in a separate process); only what was said, reviewed before applying.
+- Step-by-step guide editor: auto-written step text, reorder, merge, delete, annotate images.
+- Ctrl+K command palette for every editor action.
+- "Delete in / out range on all tracks" (ripple across every unlocked track, captions and markers included).
+
+### Export
+- Chapters from markers: YouTube-ready list with warnings, and chapters written into MP4.
+- Animated WebP (with transparency) and animated AVIF.
+- Copy the exported file or the current frame to the clipboard.
+- Step-by-step guides to HTML, Markdown, PDF (through Microsoft Edge) and Word (.docx).
+
+### System
+- One catalog for optional AI models with SHA-256 checks; models can be removed from the home screen.
+- Heavy analysis runs in the background with progress and cancel, and waits while a recording (or the replay buffer) is running.
+
+### Fixed
+- The preview could appear on top of a dialog when it was opened and closed quickly.
+- Audio-only Opus files were treated as 6.5 ms longer than they are, leaving a tiny gap where looped music joins.
+
 ## [0.2.0] - 2026-10-15
 
 The full version (v1). Projects are saved with schema version 2; version 0.1 cannot open them, and 0.1 projects are upgraded automatically (a backup is kept).
@@ -55,5 +104,6 @@ First public preview for Windows 10 (1903+) and Windows 11.
 - MP4 (H.264, plus HEVC / AV1 when supported) and GIF, presets, and in / out range export.
 - Export runs in a separate process with progress, cancellation and a per-project queue.
 
+[0.3.0]: https://github.com/nguyennhuanhle/mochi-studio/releases/tag/v0.3.0
 [0.2.0]: https://github.com/nguyennhuanhle/mochi-studio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/nguyennhuanhle/mochi-studio/releases/tag/v0.1.0

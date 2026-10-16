@@ -204,6 +204,9 @@ export default function Record() {
     setStarting(true);
     cam.release();
     micLevel.release();
+    // Ghi bước (R17) chỉ đi cùng một lần quay thường — bộ đệm chạy liên tục nên không bao giờ ghi bước.
+    setStepsOn(false);
+    await commands.stepsArm(false);
     const res = await commands.recorderStart({ ...c, replayBufferSecs: bufferSecs });
     setStarting(false);
     if (res.status === "error") setError(res.error);
