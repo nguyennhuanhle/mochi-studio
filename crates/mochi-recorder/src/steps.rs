@@ -118,7 +118,76 @@ pub fn element_at(x: i32, y: i32) -> Option<ElementInfo> {
                 info = ElementInfo { name: if p.name.is_empty() { info.name } else { p.name }, kind: p.kind, pid: p.pid };
             }
         }
+        // Phần tử thô: khung không tên (app WinUI như Notepad mới trả về khung chứa thanh menu chứ không phải
+        // mục "File"), hay phần tử phủ cả vùng lớn (lớp phủ "Close" để đóng menu mà WinUI dựng ngay khi menu
+        // mở — lúc Mochi kịp đọc thì nó đã có) → đi xuống cây của cửa sổ dưới điểm, lấy phần tử nhỏ nhất có tên.
+        let huge = e.CurrentBoundingRectangle().is_ok_and(|r| is_huge(&r));
+        if (info.kind.is_empty() || info.name.is_empty() || huge)
+            && let Some(better) = deepest_at(&uia, x, y, &read)
+        {
+            info = better;
+        }
         Some(info)
+    }
+}
+
+#[cfg(windows)]
+fn is_huge(r: &windows::Win32::Foundation::RECT) -> bool {
+    r.right - r.left > 480 && r.bottom - r.top > 240
+}
+
+/// Phần tử tương tác nhỏ nhất có tên chứa (x, y) trong cửa sổ gốc dưới điểm. Chỉ đi theo nhánh chứa điểm
+/// (nhanh cả với cây lớn); giới hạn số nút đã xét.
+#[cfg(windows)]
+unsafe fn deepest_at(
+    uia: &windows::Win32::UI::Accessibility::IUIAutomation,
+    x: i32,
+    y: i32,
+    read: &impl Fn(&windows::Win32::UI::Accessibility::IUIAutomationElement) -> ElementInfo,
+) -> Option<ElementInfo> {
+    use windows::Win32::{
+        Foundation::POINT,
+        UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, WindowFromPoint},
+    };
+    unsafe {
+        let w = WindowFromPoint(POINT { x, y });
+        if w.0.is_null() {
+            return None;
+        }
+        let root = GetAncestor(w, GA_ROOT);
+        let top = uia.ElementFromHandle(if root.0.is_null() { w } else { root }).ok()?;
+        let walker = uia.ControlViewWalker().ok()?;
+        let mut best: Option<(i64, ElementInfo)> = None;
+        let mut stack = vec![top];
+        let mut visited = 0;
+        while let Some(node) = stack.pop() {
+            let mut child = walker.GetFirstChildElement(&node).ok();
+            while let Some(c) = child {
+                visited += 1;
+                if visited > 3000 {
+                    return best.map(|b| b.1);
+                }
+                if let Ok(r) = c.CurrentBoundingRectangle()
+                    && x >= r.left
+                    && x < r.right
+                    && y >= r.top
+                    && y < r.bottom
+                {
+                    let i = read(&c);
+                    let area = (r.right - r.left) as i64 * (r.bottom - r.top) as i64;
+                    if !i.name.is_empty()
+                        && !matches!(i.kind.as_str(), "" | "document" | "text" | "image")
+                        && !is_huge(&r)
+                        && best.as_ref().is_none_or(|b| area < b.0)
+                    {
+                        best = Some((area, i));
+                    }
+                    stack.push(c.clone());
+                }
+                child = walker.GetNextSiblingElement(&c).ok();
+            }
+        }
+        best.map(|b| b.1)
     }
 }
 

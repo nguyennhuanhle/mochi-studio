@@ -160,6 +160,8 @@ enum Command {
     Phase7K,
     /// R15 (v2): tự dừng / tự tạm dừng khi quay cửa sổ thử (không quay màn hình người dùng)
     Phase7R15,
+    /// R17: phần tử UI Automation mà ghi bước đọc được tại điểm (x, y) (pixel thật)
+    UiaProbe { x: i32, y: i32 },
     /// Quay 3 s có webcam + mic rồi dừng / hủy: Mochi phải nhả webcam / mic (đọc registry của Windows)
     DeviceRelease {
         #[arg(long, default_value = "1080P Web Camera")]
@@ -283,6 +285,13 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Phase7K => phase7_k::run().await,
         Command::Phase7R15 => phase7_r15::run().await,
         Command::DeviceRelease { camera, mic } => device_release::run(&camera, &mic).await,
+        Command::UiaProbe { x, y } => {
+            mochi_recorder::steps::com_init();
+            let t = std::time::Instant::now();
+            let e = mochi_recorder::steps::element_at_settled(x, y);
+            println!("{x},{y}: {:?} ({} ms)", e.map(|e| (e.name, e.kind)), t.elapsed().as_millis());
+            Ok(())
+        }
         Command::DeviceLoss { secs, camera, mic, pause_at, keep } => {
             device_scenario::run(secs, &camera, &mic, pause_at, keep).await
         }
