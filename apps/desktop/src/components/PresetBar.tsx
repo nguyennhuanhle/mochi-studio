@@ -13,6 +13,9 @@ export default function PresetBar(props: {
   onDelete: (name: string) => void;
   /** Lý do chưa lưu được (vd. chưa chọn vùng quay); có → nút Lưu bị khóa. */
   cannotSave?: string;
+  /** Cấu hình đang chọn còn khớp preset `name` không. Không khớp (đã sửa sau khi áp) → ô chọn quay về
+   * "Chọn preset…", để chọn lại preset đó là áp lại được (chọn đúng mục đang hiện thì trình duyệt không báo đổi). */
+  isCurrent?: (name: string) => boolean;
 }) {
   const { t } = useTranslation();
   const [chosen, setChosen] = useState("");
@@ -20,10 +23,11 @@ export default function PresetBar(props: {
   const [name, setName] = useState("");
   const trimmed = name.trim();
   const exists = props.names.includes(trimmed);
+  const shown = props.names.includes(chosen) && (props.isCurrent?.(chosen) ?? true) ? chosen : "";
   return (
     <div className="preset-bar row">
       <select
-        value={props.names.includes(chosen) ? chosen : ""}
+        value={shown}
         aria-label={t("preset.choose")}
         onChange={(e) => {
           setChosen(e.target.value);
@@ -47,7 +51,7 @@ export default function PresetBar(props: {
       >
         {t("preset.save")}
       </button>
-      {props.names.includes(chosen) && (
+      {shown && (
         <button
           title={t("preset.delete")}
           onClick={() => {

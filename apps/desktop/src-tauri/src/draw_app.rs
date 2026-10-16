@@ -13,15 +13,17 @@ pub const DRAW_OVERLAY: &str = "draw-overlay";
 #[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
 pub struct DrawToggle;
 
-async fn ensure_overlay(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+/// Lớp vẽ đã có → `Some(false)`; vừa tạo (bật sẵn bút) → `Some(true)`; không tạo được → `None`.
+async fn ensure_overlay(app: &AppHandle) -> Option<bool> {
     let _g = crate::win_ops::lock().await;
-    if let Some(w) = app.get_webview_window(DRAW_OVERLAY) {
-        return Some(w);
+    if app.get_webview_window(DRAW_OVERLAY).is_some() {
+        return Some(false);
     }
     let target = app.state::<RecorderAppState>().active_target.lock().unwrap().clone()?;
     let d = mochi_recorder::draw::display_for(&target)?;
     let w = WebviewWindowBuilder::new(app, DRAW_OVERLAY, WebviewUrl::App("index.html".into()))
-        .initialization_script("if (!location.hash || location.hash === '#/') location.hash = '#/draw';")
+        // `on=1`: trang lớp vẽ bật bút ngay khi tải xong (tín hiệu DrawToggle gửi lúc này sẽ lỡ vì trang chưa nghe).
+        .initialization_script("if (!location.hash || location.hash === '#/') location.hash = '#/draw?on=1';")
         .title("Mochi Studio")
         .transparent(true)
         .decorations(false)
@@ -38,7 +40,7 @@ async fn ensure_overlay(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     w.set_size(PhysicalSize::new(d.physical_width as u32, d.physical_height as u32)).ok();
     w.set_ignore_cursor_events(true).ok();
     crate::capture_exclude::show(&w);
-    Some(w)
+    Some(true)
 }
 
 /// Phím tắt / nút ✏: chỉ khi đang ghi hình và máy loại được cửa sổ khỏi bản quay.
@@ -49,7 +51,7 @@ pub async fn toggle(app: &AppHandle) {
     if app.state::<RecorderAppState>().service.state().await != RecorderState::Recording {
         return;
     }
-    if ensure_overlay(app).await.is_some() {
+    if ensure_overlay(app).await == Some(false) {
         DrawToggle.emit(app).ok();
     }
 }

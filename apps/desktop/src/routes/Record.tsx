@@ -32,6 +32,15 @@ type AreaField = "x" | "y" | "width" | "height";
 type Tab = "display" | "window" | "area";
 
 /** Màn thiết lập quay: R01 (vùng quay), R02 (nguồn), R04 (đếm ngược, phím tắt), R06 (chất lượng). */
+/** So hai cấu hình không phụ thuộc thứ tự khóa (cấu hình đọc lại từ settings có thứ tự khác). */
+function sameConfig(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v as object).sort().filter((k) => (v as Record<string, unknown>)[k] != null).map((k) => [k, norm((v as Record<string, unknown>)[k])]))
+      : v;
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
 export default function Record() {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -306,6 +315,11 @@ export default function Record() {
             if (config) savePresets([...(settings?.recordingPresets ?? []).filter((p) => p.name !== name), { name, config }]);
           }}
           onDelete={(name) => savePresets((settings?.recordingPresets ?? []).filter((p) => p.name !== name))}
+          isCurrent={(name) => {
+            const p = settings?.recordingPresets.find((x) => x.name === name);
+            const c = currentConfig();
+            return !!p && !!c && sameConfig(p.config, c);
+          }}
           cannotSave={currentConfig() ? undefined : t("preset.needTarget")}
         />
       </header>
@@ -332,7 +346,8 @@ export default function Record() {
                     refreshWindows();
                     setTarget(null);
                   }
-                  if (k === "area") setTarget(null);
+                  // Vùng mặc định (1280×720 ở góc trên trái) dùng được ngay — khớp với số trong ô X / Y / Rộng / Cao.
+                  if (k === "area") setTarget(area);
                 }}
               >
                 {t(`record.tab${k[0].toUpperCase()}${k.slice(1)}`)}

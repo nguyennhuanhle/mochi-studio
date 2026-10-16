@@ -16,7 +16,8 @@ type Live = { tool: StrokeTool; color: string; width: number; hold: number | nul
  */
 export default function Draw() {
   const { t } = useTranslation();
-  const [on, setOn] = useState(false);
+  // Lớp vẽ được tạo bởi lần bấm bút đầu tiên → mở sẵn ở chế độ vẽ (`#/draw?on=1`).
+  const [on, setOn] = useState(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("on") === "1");
   const [tool, setTool] = useState<StrokeTool>("pen");
   const [color, setColor] = useState(COLORS[0]);
   const [width, setWidth] = useState(WIDTHS[1]);
