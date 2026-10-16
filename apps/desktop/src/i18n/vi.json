@@ -98,7 +98,11 @@
     "insertHint": "Quay một đoạn mới và chèn vào project này tại đầu phát (đẩy các clip phía sau)",
     "insertTitle": "Quay bổ sung",
     "insertBanner": "Bản quay sẽ được chèn vào project \"{{name}}\" tại {{at}} (các clip phía sau dời ra sau). Hủy quay thì project giữ nguyên.",
-    "insertExporting": "Project đang được xuất — chờ xuất xong rồi hãy quay bổ sung."
+    "insertExporting": "Project đang được xuất — chờ xuất xong rồi hãy quay bổ sung.",
+    "bufferTitle": "Bộ đệm phát lại",
+    "bufferKeep": "Giữ",
+    "bufferStart": "Bật bộ đệm",
+    "bufferHint": "App quay liên tục nhưng chỉ giữ đoạn gần nhất; bấm {{key}} (hoặc nút Lưu trên thanh điều khiển) để lưu đoạn đó thành project mới. Thanh điều khiển luôn hiện khi bộ đệm chạy; tắt bộ đệm thì dữ liệu đệm bị xóa ngay. Phụ đề / phân tích nền chờ tới khi tắt bộ đệm."
   },
   "bar": {
     "pause": "Tạm dừng",
@@ -111,7 +115,13 @@
     "finalizing": "Đang lưu…",
     "sourceOk": "{{name}}: đang thu",
     "sourceLost": "{{name}}: mất kết nối",
-    "draw": "Vẽ lên màn hình ({{key}})"
+    "draw": "Vẽ lên màn hình ({{key}})",
+    "buffering": "Đang đệm {{held}} / {{limit}}",
+    "replaySave": "Lưu",
+    "replaySaveHint": "Lưu đoạn vừa qua thành project mới ({{key}})",
+    "replaySaving": "Đang lưu…",
+    "replaySaved": "Đã lưu \"{{name}}\" — mở ở màn hình chính.",
+    "bufferOff": "Tắt bộ đệm (xóa dữ liệu đệm)"
   },
   "region": {
     "hint": "Kéo để chọn vùng · Enter để xác nhận · Esc để hủy",
@@ -149,7 +159,8 @@
     "permissionDenied": "Windows đang chặn quyền dùng {{kind}} cho ứng dụng. Mở Cài đặt › Quyền riêng tư để cho phép.",
     "deviceFailed": "{{kind}} lỗi: {{detail}}",
     "startFailed": "Không bắt đầu quay được: {{detail}}",
-    "internal": "Lỗi: {{detail}}"
+    "internal": "Lỗi: {{detail}}",
+    "replayEmpty": "Bộ đệm chưa có gì để lưu."
   },
   "warning": {
     "deviceLost": "Mất kết nối {{kind}} — các nguồn khác vẫn đang quay.",
@@ -167,7 +178,9 @@
     "areaOutOfBounds": "Màn hình vừa đổi độ phân giải / tỉ lệ hiển thị nên vùng quay không còn nằm trong màn hình — đã tạm dừng. Hãy dừng và chọn lại vùng.",
     "appAudioUnavailable": "Không thu riêng được tiếng của ứng dụng này — đang thu toàn bộ âm thanh hệ thống.",
     "autoStopped": "Đã quay đủ {{n}} phút — đã tự dừng và lưu bản quay.",
-    "idlePaused": "Không có thao tác trong {{n}} phút — đã tạm dừng. Bấm Quay tiếp hoặc Dừng."
+    "idlePaused": "Không có thao tác trong {{n}} phút — đã tạm dừng. Bấm Quay tiếp hoặc Dừng.",
+    "bufferReduced": "Ổ sắp đầy — bộ đệm giảm còn {{secs}} giây.",
+    "replayEmpty": "Bộ đệm chưa có gì để lưu."
   },
   "device": {
     "microphone": "mic",
@@ -486,7 +499,8 @@
     "duplicate": "{{key}} đang được gán cho hai thao tác.",
     "invalid": "Phím {{key}} không hợp lệ.",
     "draw": "Bật / tắt bút vẽ khi quay",
-    "screenshot": "Chụp ảnh màn hình"
+    "screenshot": "Chụp ảnh màn hình",
+    "saveReplay": "Lưu bộ đệm phát lại"
   },
   "backups": {
     "none": "Chưa có bản sao lưu nào.",
@@ -1109,5 +1123,22 @@
     "copySummary": "Copy tóm tắt",
     "meta": "mất {{s}} s",
     "apply": "Áp dụng"
+  },
+  "follow": {
+    "title": "Che bám vật thể",
+    "button": "Bám vật thể",
+    "hint": "Kéo chuột khoanh vật thể cần che ở khung {{at}}. App bám theo nó qua các khung sau tới hết clip (hoặc tới khi mất dấu) và đề xuất một vùng che đi theo.",
+    "frame": "Khung hình ở đầu đọc — kéo để khoanh vật thể",
+    "run": "Bám theo",
+    "rerun": "Bám lại",
+    "progress": "Đang bám… {{pct}}%",
+    "atEnd": "Đầu đọc đang ở cuối video — không còn khung nào để bám.",
+    "result": "Bám được {{from}} → {{to}} ({{n}} điểm).",
+    "toEnd": "Tới hết clip.",
+    "lost": "Mất dấu ở {{at}} — sẽ thêm marker để bạn khoanh lại.",
+    "lastBox": "Vị trí cuối còn bám được",
+    "apply": "Áp dụng vùng che",
+    "lostMarker": "Mất dấu vật thể — khoanh lại",
+    "undoHint": "Vùng che (pixelate) thêm vào track phủ; sửa như vùng làm mờ thường. Ctrl+Z để bỏ."
   }
 }

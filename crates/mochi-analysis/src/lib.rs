@@ -17,6 +17,7 @@ pub mod redact;
 pub mod smart_camera;
 pub mod speakers;
 pub mod stitch;
+pub mod track;
 pub mod vad;
 pub mod voice;
 

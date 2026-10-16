@@ -63,6 +63,8 @@ pub fn setup(app: &AppHandle) {
             RecorderEventMsg(event).emit(&handle).ok();
         }
     });
+    // R18 (v2): bộ đệm sót lại từ lần chạy trước (app tắt đột ngột) → xóa (không bao giờ khôi phục).
+    mochi_recorder::RecorderService::clear_buffer(&output_root(app, &app.state::<SettingsState>()));
     let conflicts = apply_hotkeys(app);
     if !conflicts.is_empty() {
         tracing::warn!(?conflicts, "phím tắt bị trùng");
@@ -106,6 +108,11 @@ fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
         }
         RecorderEvent::Finished { recording } => {
             crate::steps_app::on_recording_finished(app, &recording.project_dir);
+            crate::editor_app::precreate_project(app, recording.project_dir.clone());
+        }
+        // R18 (v2): bản lưu từ bộ đệm → tạo sẵn project, đưa lên đầu danh sách gần đây (không mở editor).
+        RecorderEvent::ReplaySaved { recording } => {
+            crate::editor_app::remember_recent(app, &recording.project_dir);
             crate::editor_app::precreate_project(app, recording.project_dir.clone());
         }
         RecorderEvent::Failed { .. } => crate::steps_app::on_recording_cancelled(app),
@@ -160,15 +167,23 @@ pub(crate) async fn start_recording(
     settings: &SettingsState,
     config: RecordingConfig,
 ) -> Result<FinishedPaths, RecorderError> {
-    // R16: "quay bổ sung vào project" không bao giờ được nhớ cho lần quay sau.
+    // R16 / R18: "quay bổ sung vào project" và bộ đệm phát lại không bao giờ được nhớ cho lần quay sau.
     settings
-        .update(|s| s.last_recording = Some(RecordingConfig { target_project: None, ..config.clone() }))
+        .update(|s| s.last_recording = Some(RecordingConfig { target_project: None, replay_buffer_secs: 0, ..config.clone() }))
         .ok();
     *state.active_display.lock().unwrap() = display_of(&config.target);
     *state.active_target.lock().unwrap() = Some(config.target.clone());
     mochi_recorder::meter::system_audio_meter_stop();
-    let name = chrono::Local::now().format("Mochi %Y-%m-%d %H.%M.%S").to_string();
+    let name = if config.replay_buffer_secs > 0 { "Replay".into() } else { chrono::Local::now().format("Mochi %Y-%m-%d %H.%M.%S").to_string() };
     state.service.start(config, name).await
+}
+
+/// R18 (v2): lưu N giây gần nhất của bộ đệm phát lại thành project mới (bộ đệm chạy tiếp).
+#[tauri::command]
+#[specta::specta]
+pub async fn recorder_save_replay(state: State<'_, RecorderAppState>) -> Result<mochi_recorder::FinishedRecording, RecorderError> {
+    let name = chrono::Local::now().format("Mochi replay %Y-%m-%d %H.%M.%S").to_string();
+    state.service.save_replay(name).await
 }
 
 /// R16 (v2): quay bổ sung vào project đang mở trong editor, chèn tại `at` khi dừng quay.
@@ -368,7 +383,7 @@ pub fn hotkeys_set(
 ) -> Result<Vec<HotkeyConflict>, String> {
     use std::str::FromStr;
     use tauri_plugin_global_shortcut::Shortcut;
-    let keys = [&hotkeys.record_pause, &hotkeys.stop, &hotkeys.cancel, &hotkeys.draw, &hotkeys.screenshot];
+    let keys = [&hotkeys.record_pause, &hotkeys.stop, &hotkeys.cancel, &hotkeys.draw, &hotkeys.screenshot, &hotkeys.save_replay];
     let mut parsed = Vec::new();
     for k in keys {
         if k.trim().is_empty() {
@@ -552,6 +567,8 @@ enum HotkeyAction {
     Draw,
     /// C01 (v2): chụp ảnh màn hình.
     Screenshot,
+    /// R18 (v2): lưu bộ đệm phát lại.
+    SaveReplay,
 }
 
 fn apply_hotkeys(app: &AppHandle) -> Vec<HotkeyConflict> {
@@ -559,13 +576,21 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<HotkeyConflict> {
     gs.unregister_all().ok();
     let hotkeys = app.state::<SettingsState>().get().hotkeys;
     let mut conflicts = Vec::new();
-    let ours = [hotkeys.record_pause.clone(), hotkeys.stop.clone(), hotkeys.cancel.clone(), hotkeys.draw.clone(), hotkeys.screenshot.clone()];
+    let ours = [
+        hotkeys.record_pause.clone(),
+        hotkeys.stop.clone(),
+        hotkeys.cancel.clone(),
+        hotkeys.draw.clone(),
+        hotkeys.screenshot.clone(),
+        hotkeys.save_replay.clone(),
+    ];
     for (accel, action) in [
         (hotkeys.record_pause, HotkeyAction::RecordPause),
         (hotkeys.stop, HotkeyAction::Stop),
         (hotkeys.cancel, HotkeyAction::Cancel),
         (hotkeys.draw, HotkeyAction::Draw),
         (hotkeys.screenshot, HotkeyAction::Screenshot),
+        (hotkeys.save_replay, HotkeyAction::SaveReplay),
     ] {
         if accel.trim().is_empty() {
             continue;
@@ -630,6 +655,16 @@ async fn run_hotkey(app: AppHandle, action: HotkeyAction) {
         (HotkeyAction::RecordPause, RecorderState::Paused) => service.resume().await,
         // Dừng khi còn đang đếm ngược: chưa ghi gì → hủy, không báo lỗi "không có phiên quay".
         (HotkeyAction::Stop, RecorderState::Countdown) => service.cancel().await,
+        // R18: dừng bộ đệm = tắt bộ đệm (xóa dữ liệu đệm).
+        (HotkeyAction::Stop, s) if s.is_active() && service.is_buffering().await => service.cancel().await,
+        (HotkeyAction::SaveReplay, s) if s.is_active() && service.is_buffering().await => {
+            let name = chrono::Local::now().format("Mochi replay %Y-%m-%d %H.%M.%S").to_string();
+            match service.save_replay(name).await {
+                // Bộ đệm chưa có gì: thanh điều khiển đã báo (cảnh báo `replayEmpty`).
+                Err(RecorderError::ReplayEmpty) => Ok(()),
+                r => r.map(|_| ()),
+            }
+        }
         (HotkeyAction::Stop, s) if s.is_active() => service.stop().await.map(|_| ()),
         (HotkeyAction::Cancel, s) if s.is_active() => service.cancel().await,
         (HotkeyAction::Draw, _) => {

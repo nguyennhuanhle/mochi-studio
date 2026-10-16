@@ -47,7 +47,7 @@ pub async fn run() -> anyhow::Result<()> {
         keystrokes: KeystrokeMode::Off,
         output_root: root.clone(),
         cursor_highlight: Default::default(),
-        frame: true, app_audio_only: false, auto_stop_minutes: 0, idle_pause_minutes: 0, target_project: None,
+        frame: true, app_audio_only: false, auto_stop_minutes: 0, idle_pause_minutes: 0, target_project: None, replay_buffer_secs: 0,
     };
     let paths = service.start(config, "Follow".into()).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
     tokio::time::sleep(Duration::from_millis(1200)).await;

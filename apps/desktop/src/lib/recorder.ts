@@ -69,6 +69,8 @@ export function warningMessage(t: TFunction, w: RecorderWarning): string {
       return t("warning.encoderFallback", { backend: w.backend });
     case "audioGap":
       return t("warning.audioGap", { ms: w.gapMs.toFixed(0) });
+    case "bufferReduced":
+      return t("warning.bufferReduced", { secs: w.secs });
     case "autoStopped":
     case "idlePaused":
       return t(`warning.${w.code}`, { n: w.minutes });

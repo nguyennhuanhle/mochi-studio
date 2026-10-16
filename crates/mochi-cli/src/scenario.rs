@@ -63,7 +63,7 @@ fn config(keystrokes: KeystrokeMode, countdown: u32) -> RecordingConfig {
         quality: RecordingQuality::High,
         countdown_secs: countdown,
         keystrokes,
-        output_root: root(), cursor_highlight: Default::default(), frame: true, app_audio_only: false, auto_stop_minutes: 0, idle_pause_minutes: 0, target_project: None,
+        output_root: root(), cursor_highlight: Default::default(), frame: true, app_audio_only: false, auto_stop_minutes: 0, idle_pause_minutes: 0, target_project: None, replay_buffer_secs: 0,
     }
 }
 

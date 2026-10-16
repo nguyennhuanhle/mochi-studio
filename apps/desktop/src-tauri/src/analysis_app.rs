@@ -251,6 +251,88 @@ pub async fn redact_suggest(app: AppHandle, options: RedactOptions) -> Result<Ve
     .map_err(|e| e.to_string())?
 }
 
+/// Project + đường dẫn media của phiên đang mở.
+fn open_project(app: &AppHandle) -> Result<(mochi_project::Project, std::collections::HashMap<String, std::path::PathBuf>), String> {
+    app.state::<EditorAppState>()
+        .with_session(|s| {
+            let p = s.project().clone();
+            let paths = p.media.iter().filter_map(|x| s.media_path(&x.id).map(|path| (x.id.clone(), path))).collect();
+            (p, paths)
+        })
+        .ok_or_else(|| "chưa mở project".to_string())
+}
+
+/// Cỡ dựng thu nhỏ theo chiều ngang `max_w` (chẵn).
+fn small_size(p: &mochi_project::Project, max_w: u32) -> (u32, u32) {
+    let (cw, ch) = (p.canvas.width.max(2), p.canvas.height.max(2));
+    if cw > max_w { (max_w, ((ch as u64 * max_w as u64 / cw as u64) as u32).max(2) & !1) } else { (cw, ch) }
+}
+
+/// E28 (v2): khung hình tại giây `at` (đã dựng, như xuất) để người dùng khoanh vật thể — data URL JPEG.
+#[tauri::command]
+#[specta::specta]
+pub async fn track_frame(app: AppHandle, at: f64) -> Result<String, String> {
+    use base64::Engine;
+    let (project, paths) = open_project(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let gpu = mochi_render::GpuContext::new().map_err(|e| format!("{e:#}"))?;
+        let mut renderer = mochi_render::Renderer::new(gpu.clone());
+        let (w, h) = small_size(&project, 1280);
+        let (tex, _) = tauri::async_runtime::block_on(renderer.render_sized(&project, &paths, Ticks::from_secs(at), true, Some((w, h))));
+        let rgba = mochi_render::read_texture_rgba(&gpu, &tex);
+        let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("khung hỏng")?;
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(img).to_rgb8().write_to(&mut buf, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+        Ok(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(buf.into_inner())))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// E28 (v2): bám vật thể khoanh ở giây `at` (`rect` = x0, y0, x1, y1 chuẩn hóa theo khung) tới hết clip hình
+/// đang ở đầu đọc (tối đa 10 phút), 10 khung / giây trên khung dựng rộng 640. Không tự che: UI cho xem rồi
+/// mới áp dụng (một bước hoàn tác). Tiến độ "track"; đang quay → chờ; hủy bằng `analysis_cancel`.
+#[tauri::command]
+#[specta::specta]
+pub async fn track_object(app: AppHandle, at: f64, rect: [f32; 4]) -> Result<mochi_analysis::track::ObjectTrack, String> {
+    let (project, paths) = open_project(&app)?;
+    let total = mochi_export::settings::duration_of(&project).secs();
+    let t = Ticks::from_secs(at);
+    let video: std::collections::HashSet<&str> =
+        project.tracks.iter().filter(|tr| tr.kind == mochi_project::TrackKind::Video && !tr.hidden).map(|tr| tr.id.as_str()).collect();
+    let clip_end = project
+        .clips
+        .iter()
+        .filter(|c| video.contains(c.track_id.as_str()) && c.start <= t && t < c.end())
+        .map(|c| c.end().secs())
+        .fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b))));
+    let end = clip_end.unwrap_or(total).min(total).min(at + 600.0);
+    if end - at < 0.1 {
+        return Err("atEnd".into());
+    }
+    CANCEL.store(false, Ordering::Relaxed);
+    let hold = crate::captions_app::recording_flag();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let gpu = mochi_render::GpuContext::new().map_err(|e| format!("{e:#}"))?;
+        let mut renderer = mochi_render::Renderer::new(gpu.clone());
+        let (w, h) = small_size(&project, 640);
+        let frame = |t: f64| {
+            let (tex, _) = tauri::async_runtime::block_on(renderer.render_sized(&project, &paths, Ticks::from_secs(t), true, Some((w, h))));
+            Some((mochi_render::read_texture_rgba(&gpu, &tex), w, h))
+        };
+        let started = std::time::Instant::now();
+        let r = mochi_analysis::track::follow(at, end - 0.05, 0.1, rect, frame, &CANCEL, &hold, |p| {
+            let _ = AnalysisProgress { stage: "track".into(), pct: p }.emit(&handle);
+        })
+        .map_err(|e| if CANCEL.load(Ordering::Relaxed) { "cancelled".to_string() } else { format!("{e:#}") })?;
+        tracing::info!("E28: bám {:.1}–{:.1} s, {} mẫu, mất dấu {:?}, {:.1} s", r.start, r.end, r.samples.len(), r.lost_at, started.elapsed().as_secs_f64());
+        Ok(r)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// E24 (v2): phân tích webcam thông minh cho một clip bản quay (khung theo mặt, tiếng nói trên mic, đoạn né
 /// con trỏ). Trả về `SmartCamera` đã điền dữ liệu (giữ các ô bật / tắt hiện tại) — UI ghi vào clip bằng
 /// `setRecordingFx`. Tiến độ qua `AnalysisProgress` "camera"; đang quay → chờ; hủy bằng `analysis_cancel`.

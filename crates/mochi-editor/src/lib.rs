@@ -575,7 +575,17 @@ fn project_from_recordings(dir: &Path) -> Result<Project, EditorError> {
             },
         )?;
         project = polish_new_recording_clip(project, &id, &rec)?;
-        cursor = cursor + dur;
+        // R18 (v2): bản lưu từ bộ đệm phát lại — bỏ phần dư ở đầu (hiệu ứng của clip tính theo thời gian
+        // media nên không phải dời).
+        let trim = Ticks::from_secs(mochi_project::sidecar::RecordingSidecar::read(&rec).trim_start);
+        let mut used = dur;
+        if trim > Ticks::ZERO && trim < dur {
+            if let Some(c) = project.clips.iter_mut().find(|c| c.media_id.as_deref() == Some(id.as_str())) {
+                c.source_in = trim;
+                used = dur - trim;
+            }
+        }
+        cursor = cursor + used;
     }
     Ok(project)
 }

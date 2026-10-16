@@ -29,6 +29,9 @@ pub enum RecorderError {
     DeviceFailed { kind: DeviceKind, detail: String },
     #[error("không bắt đầu quay được: {detail}")]
     StartFailed { detail: String },
+    /// R18 (v2): bộ đệm chưa có gì (dưới 1 giây) để lưu.
+    #[error("bộ đệm chưa có gì để lưu")]
+    ReplayEmpty,
     #[error("lỗi nội bộ: {detail}")]
     Internal { detail: String },
 }

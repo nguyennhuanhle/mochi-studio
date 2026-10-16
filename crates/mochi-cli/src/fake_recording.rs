@@ -99,6 +99,7 @@ pub fn make_sized(project_dir: &Path, arrow_png: &Path, w: u32, h: u32) -> anyho
         cursor_highlight: None,
         no_frame: false,
         strokes: vec![],
+        trim_start: 0.0,
     }
     .write(&rec)?;
     Ok(rec)

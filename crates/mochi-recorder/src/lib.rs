@@ -26,7 +26,7 @@ pub use error::{DeviceKind, RecorderError};
 pub use events::{
     FinishedRecording, RecorderEvent, RecorderState, RecorderWarning, RecordingStats,
 };
-pub use service::{FinishedPaths, RecorderService};
+pub use service::{BUFFER_DIR, FinishedPaths, RecorderService};
 
 /// "#RRGGBB" hợp lệ (màu nét vẽ gửi từ lớp vẽ).
 pub(crate) fn config_color_ok(c: &str) -> bool {

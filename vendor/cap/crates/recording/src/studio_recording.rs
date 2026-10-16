@@ -737,6 +737,62 @@ impl Message<Pause> for Actor {
     }
 }
 
+// [MOCHI] R18 (bộ đệm phát lại): bỏ các segment đã xong cũ nhất (và thư mục của chúng) miễn là phần
+// còn lại vẫn dài ít nhất `keep_secs` giây media. Trả về số giây media đã bỏ và còn giữ (segment đã xong).
+#[derive(kameo::Reply)]
+pub struct MochiDropped {
+    pub dropped_segments: usize,
+    pub dropped_secs: f64,
+    pub kept_secs: f64,
+}
+
+struct MochiDropSegments {
+    keep_secs: f64,
+}
+
+fn mochi_segment_media_secs(s: &RecordingSegment) -> f64 {
+    let fps = s.pipeline.screen.video_info.map(|v| v.fps()).unwrap_or(30);
+    match s.pipeline.screen.video_timestamp_span {
+        Some((first, last)) if fps > 0 => last.saturating_sub(first).as_secs_f64() + 1.0 / f64::from(fps),
+        _ if fps > 0 => s.pipeline.screen.video_frame_count as f64 / f64::from(fps),
+        _ => (s.end - s.start).max(0.0),
+    }
+}
+
+fn mochi_segment_dir(s: &RecordingSegment) -> Option<PathBuf> {
+    s.pipeline
+        .screen
+        .path
+        .ancestors()
+        .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("segment-")))
+        .map(Path::to_path_buf)
+}
+
+impl Message<MochiDropSegments> for Actor {
+    type Reply = MochiDropped;
+
+    async fn handle(&mut self, msg: MochiDropSegments, _: &mut Context<Self, Self::Reply>) -> Self::Reply {
+        let secs: Vec<f64> = self.segments.iter().map(mochi_segment_media_secs).collect();
+        let mut kept: f64 = secs.iter().sum();
+        let mut n = 0;
+        while n < secs.len() && kept - secs[n] >= msg.keep_secs {
+            kept -= secs[n];
+            n += 1;
+        }
+        let dropped_secs = secs[..n].iter().sum();
+        for s in self.segments.drain(..n) {
+            let dir = mochi_segment_dir(&s);
+            drop(s);
+            if let Some(dir) = dir.filter(|d| d.starts_with(&self.recording_dir))
+                && let Err(e) = std::fs::remove_dir_all(&dir)
+            {
+                tracing::warn!("R18: không xóa được {}: {e}", dir.display());
+            }
+        }
+        MochiDropped { dropped_segments: n, dropped_secs, kept_secs: kept }
+    }
+}
+
 #[cfg(target_os = "linux")]
 type ResumeCompletion =
     futures::future::Shared<futures::future::BoxFuture<'static, Result<(), String>>>;
@@ -2057,6 +2113,15 @@ impl ActorHandle {
         {
             Ok(self.actor_ref.ask(Resume).await?)
         }
+    }
+
+    /// [MOCHI] R18: xem `MochiDropSegments`.
+    pub async fn mochi_drop_segments(&self, keep_secs: f64) -> anyhow::Result<MochiDropped> {
+        #[cfg(any(target_os = "macos", windows))]
+        if self.terminal_started() {
+            bail!("Studio terminal cleanup already owns this attempt");
+        }
+        Ok(self.actor_ref.ask(MochiDropSegments { keep_secs }).await?)
     }
 
     pub async fn cancel(&self) -> anyhow::Result<()> {

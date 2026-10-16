@@ -101,6 +101,12 @@ html.overlay-window, html.overlay-window body, html.overlay-window #root { backg
 }
 .rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ff4d5e; animation: pulse 1.2s infinite; }
 .rec-dot.paused { background: #f2c14e; animation: none; }
+.rec-dot.buffer { background: #4d9bff; }
+/* E28 (v2): khoanh vật thể trên khung ở đầu đọc */
+.track-frame { position: relative; user-select: none; cursor: crosshair; touch-action: none; background: #000; min-height: 120px; }
+.track-frame img { display: block; width: 100%; height: auto; pointer-events: none; }
+.track-box { position: absolute; border: 2px solid #ff4d5e; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.track-box.last { border-style: dashed; border-color: #4d9bff; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 .rec-time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.1rem; }
 .rec-size { font-size: 0.8rem; min-width: 64px; }

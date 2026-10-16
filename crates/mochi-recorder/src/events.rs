@@ -30,6 +30,9 @@ pub struct RecordingStats {
     pub free_bytes: f64,
     pub segments: u32,
     pub mic_muted: bool,
+    /// R18 (v2): bộ đệm phát lại — số giây tối đa được giữ (0 = quay thường) và số giây đang có.
+    pub buffer_limit_secs: u32,
+    pub buffer_held_secs: f64,
 }
 
 /// Cảnh báo trong lúc quay. `code` ổn định để UI dịch.
@@ -66,6 +69,10 @@ pub enum RecorderWarning {
     AutoStopped { minutes: u32 },
     /// R15 (v2): không có thao tác / tiếng nói trong N phút → đã tự tạm dừng, chờ người dùng chọn.
     IdlePaused { minutes: u32 },
+    /// R18 (v2): ổ sắp đầy → bộ đệm giảm còn `secs` giây.
+    BufferReduced { secs: u32 },
+    /// R18 (v2): bấm lưu khi bộ đệm chưa có gì (dưới 1 giây).
+    ReplayEmpty,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -92,5 +99,7 @@ pub enum RecorderEvent {
     Stats { stats: RecordingStats },
     Warning { warning: RecorderWarning },
     Finished { recording: FinishedRecording },
+    /// R18 (v2): đã lưu N giây gần nhất của bộ đệm thành project mới; bộ đệm chạy tiếp.
+    ReplaySaved { recording: FinishedRecording },
     Failed { error: RecorderError },
 }

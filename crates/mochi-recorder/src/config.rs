@@ -91,6 +91,10 @@ pub struct RecordingConfig {
     /// Không bao giờ được nhớ lại cho lần quay sau.
     #[serde(default)]
     pub target_project: Option<PathBuf>,
+    /// R18 (v2): bộ đệm phát lại — quay liên tục, chỉ giữ N giây gần nhất (30–300). 0 = quay thường.
+    /// Không bao giờ được nhớ lại cho lần quay sau.
+    #[serde(default)]
+    pub replay_buffer_secs: u32,
 }
 
 fn yes() -> bool {
@@ -103,6 +107,14 @@ impl RecordingConfig {
         self.countdown_secs = self.countdown_secs.min(10);
         self.auto_stop_minutes = self.auto_stop_minutes.min(24 * 60);
         self.idle_pause_minutes = self.idle_pause_minutes.min(120);
+        if self.replay_buffer_secs > 0 {
+            // Bộ đệm: không đếm ngược, không tự dừng / tự tạm dừng, luôn là project mới.
+            self.replay_buffer_secs = self.replay_buffer_secs.clamp(30, 300);
+            self.countdown_secs = 0;
+            self.auto_stop_minutes = 0;
+            self.idle_pause_minutes = 0;
+            self.target_project = None;
+        }
         self
     }
 }

@@ -30,6 +30,57 @@ pub fn cleanup_recovery_workspaces(recording_dir: &Path) {
     }
 }
 
+/// R18 (v2): bộ đệm phát lại đã bỏ các segment đầu → đánh số lại `segment-*` còn lại thành 0, 1, 2… và sửa
+/// đường dẫn trong `recording-meta.json` (bước hoàn tất / phục hồi của Cap coi segment thứ i là `segment-i`).
+/// Gọi sau khi actor đã dừng, trước `remux_if_needed`.
+pub fn renumber_segments(recording_dir: &Path) -> std::io::Result<()> {
+    let segments = recording_dir.join("content/segments");
+    let mut idx: Vec<u32> = std::fs::read_dir(&segments)?
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_prefix("segment-")?.parse().ok())
+        .collect();
+    idx.sort_unstable();
+    if idx.iter().enumerate().all(|(i, k)| i as u32 == *k) {
+        return Ok(());
+    }
+    // Đổi tên theo thứ tăng dần: đích i ≤ nguồn k và các số nhỏ hơn đã trống.
+    for (i, k) in idx.iter().enumerate() {
+        if i as u32 != *k {
+            std::fs::rename(segments.join(format!("segment-{k}")), segments.join(format!("segment-{i}")))?;
+        }
+    }
+    let map: std::collections::HashMap<u32, u32> = idx.iter().enumerate().map(|(i, k)| (*k, i as u32)).collect();
+    let meta_path = recording_dir.join("recording-meta.json");
+    let mut meta: serde_json::Value = serde_json::from_slice(&std::fs::read(&meta_path)?)?;
+    fix_paths(&mut meta, &map);
+    let tmp = recording_dir.join("recording-meta.json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&meta)?)?;
+    std::fs::rename(tmp, meta_path)?;
+    info!("Đã đánh số lại {} segment của bộ đệm", idx.len());
+    Ok(())
+}
+
+/// Thay "segments/segment-<k>" bằng "segments/segment-<map[k]>" trong mọi chuỗi.
+fn fix_paths(v: &mut serde_json::Value, map: &std::collections::HashMap<u32, u32>) {
+    match v {
+        serde_json::Value::String(s) => {
+            for sep in ['/', '\\'] {
+                let marker = format!("segments{sep}segment-");
+                if let Some(pos) = s.find(&marker) {
+                    let start = pos + marker.len();
+                    let digits: String = s[start..].chars().take_while(|c| c.is_ascii_digit()).collect();
+                    if let Some(new) = digits.parse::<u32>().ok().and_then(|k| map.get(&k)) {
+                        s.replace_range(start..start + digits.len(), &new.to_string());
+                    }
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| fix_paths(x, map)),
+        serde_json::Value::Object(o) => o.values_mut().for_each(|x| fix_paths(x, map)),
+        _ => {}
+    }
+}
+
 /// Đặt tên hiển thị của bản quay (Cap luôn ghi "Cap <ngày>").
 pub fn set_pretty_name(recording_dir: &Path, name: &str) {
     match cap_project::RecordingMeta::load_for_project(recording_dir) {

@@ -245,7 +245,7 @@ fn open_session(app: &AppHandle, state: &EditorAppState, session: EditorSession)
     view
 }
 
-fn remember_recent(app: &AppHandle, dir: &std::path::Path) {
+pub(crate) fn remember_recent(app: &AppHandle, dir: &std::path::Path) {
     app.state::<SettingsState>()
         .update(|s| {
             s.recent_projects.retain(|p| p != dir);

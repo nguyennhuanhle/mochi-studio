@@ -71,7 +71,7 @@ pub async fn run(secs: u64, camera: &str, mic: &str, pause_at: Option<u64>, keep
         keystrokes: KeystrokeMode::Off,
         output_root: root.clone(),
         cursor_highlight: Default::default(),
-        frame: true, app_audio_only: false, auto_stop_minutes: 0, idle_pause_minutes: 0, target_project: None,
+        frame: true, app_audio_only: false, auto_stop_minutes: 0, idle_pause_minutes: 0, target_project: None, replay_buffer_secs: 0,
     };
     let service = RecorderService::new();
     let mut events = service.subscribe();

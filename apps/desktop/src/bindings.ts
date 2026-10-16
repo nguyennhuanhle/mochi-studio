@@ -107,6 +107,17 @@ async recorderStop() : Promise<Result<FinishedRecording, RecorderError>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * R18 (v2): lưu N giây gần nhất của bộ đệm phát lại thành project mới (bộ đệm chạy tiếp).
+ */
+async recorderSaveReplay() : Promise<Result<FinishedRecording, RecorderError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("recorder_save_replay") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async recorderCancel() : Promise<Result<null, RecorderError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("recorder_cancel") };
@@ -921,6 +932,30 @@ async redactDownloadModel() : Promise<Result<null, string>> {
 async redactSuggest(options: RedactOptions) : Promise<Result<RedactTrack[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("redact_suggest", { options }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * E28 (v2): khung hình tại giây `at` (đã dựng, như xuất) để người dùng khoanh vật thể — data URL JPEG.
+ */
+async trackFrame(at: number) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("track_frame", { at }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * E28 (v2): bám vật thể khoanh ở giây `at` (`rect` = x0, y0, x1, y1 chuẩn hóa theo khung) tới hết clip hình
+ * đang ở đầu đọc (tối đa 10 phút), 10 khung / giây trên khung dựng rộng 640. Không tự che: UI cho xem rồi
+ * mới áp dụng (một bước hoàn tác). Tiến độ "track"; đang quay → chờ; hủy bằng `analysis_cancel`.
+ */
+async trackObject(at: number, rect: [number, number, number, number]) : Promise<Result<ObjectTrack, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("track_object", { at, rect }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1963,7 +1998,11 @@ draw: string;
 /**
  * C01 (v2): chụp ảnh màn hình (lúc nào app cũng đang chạy)
  */
-screenshot: string }
+screenshot: string; 
+/**
+ * R18 (v2): lưu N giây gần nhất của bộ đệm phát lại
+ */
+saveReplay: string }
 export type ImportReport = { imported: string[]; rejected: Rejected[]; duplicates: Duplicate[] }
 export type ImportResult = { report: ImportReport; view: ProjectView }
 export type JobState = "running" | "queued"
@@ -2112,6 +2151,22 @@ path?: string }
  */
 export type NormPoint = { x: number; y: number }
 /**
+ * Kết quả bám: vùng (x0, y0, x1, y1 chuẩn hóa 0–1 theo khung) ở các mốc giây trên timeline.
+ */
+export type ObjectTrack = { start: number; 
+/**
+ * Mốc cuối còn bám được.
+ */
+end: number; 
+/**
+ * Chỉ giữ các mẫu có dời chỗ / đổi cỡ (đủ để dựng keyframe), luôn có mẫu đầu và cuối.
+ */
+samples: ([number, [number, number, number, number]])[]; 
+/**
+ * Mất dấu ở giây này (None = bám tới hết `end` yêu cầu).
+ */
+lostAt: number | null }
+/**
  * X07: tiến độ đóng gói project (byte đã chép / tổng).
  */
 export type PackProgress = { done: number; total: number }
@@ -2196,8 +2251,16 @@ export type RecorderError =
 /**
  * Hệ điều hành chặn quyền mic/webcam.
  */
-{ code: "permissionDenied"; kind: DeviceKind } | { code: "deviceFailed"; kind: DeviceKind; detail: string } | { code: "startFailed"; detail: string } | { code: "internal"; detail: string }
-export type RecorderEvent = { type: "stateChanged"; state: RecorderState } | { type: "countdown"; remaining: number } | { type: "stats"; stats: RecordingStats } | { type: "warning"; warning: RecorderWarning } | { type: "finished"; recording: FinishedRecording } | { type: "failed"; error: RecorderError }
+{ code: "permissionDenied"; kind: DeviceKind } | { code: "deviceFailed"; kind: DeviceKind; detail: string } | { code: "startFailed"; detail: string } | 
+/**
+ * R18 (v2): bộ đệm chưa có gì (dưới 1 giây) để lưu.
+ */
+{ code: "replayEmpty" } | { code: "internal"; detail: string }
+export type RecorderEvent = { type: "stateChanged"; state: RecorderState } | { type: "countdown"; remaining: number } | { type: "stats"; stats: RecordingStats } | { type: "warning"; warning: RecorderWarning } | { type: "finished"; recording: FinishedRecording } | 
+/**
+ * R18 (v2): đã lưu N giây gần nhất của bộ đệm thành project mới; bộ đệm chạy tiếp.
+ */
+{ type: "replaySaved"; recording: FinishedRecording } | { type: "failed"; error: RecorderError }
 /**
  * Sự kiện của RecorderService gửi sang UI (mọi cửa sổ).
  */
@@ -2257,7 +2320,15 @@ export type RecorderWarning =
 /**
  * R15 (v2): không có thao tác / tiếng nói trong N phút → đã tự tạm dừng, chờ người dùng chọn.
  */
-{ code: "idlePaused"; minutes: number }
+{ code: "idlePaused"; minutes: number } | 
+/**
+ * R18 (v2): ổ sắp đầy → bộ đệm giảm còn `secs` giây.
+ */
+{ code: "bufferReduced"; secs: number } | 
+/**
+ * R18 (v2): bấm lưu khi bộ đệm chưa có gì (dưới 1 giây).
+ */
+{ code: "replayEmpty" }
 export type RecordingConfig = { target: CaptureTarget; 
 /**
  * Tên mic (như trong danh sách thiết bị); None = không thu mic.
@@ -2305,7 +2376,12 @@ idlePauseMinutes?: number;
  * R16 (v2): quay bổ sung vào gói project `.mochi` đang mở (None = tạo project mới như thường).
  * Không bao giờ được nhớ lại cho lần quay sau.
  */
-targetProject?: string | null }
+targetProject?: string | null; 
+/**
+ * R18 (v2): bộ đệm phát lại — quay liên tục, chỉ giữ N giây gần nhất (30–300). 0 = quay thường.
+ * Không bao giờ được nhớ lại cho lần quay sau.
+ */
+replayBufferSecs?: number }
 /**
  * Hiệu ứng gắn với clip quay (E05–E09). `mochi-render` dịch sang `cap_project::ProjectConfiguration`
  * để renderer của Cap vẽ. Giá trị mặc định = bộ "auto-polish" (R08).
@@ -2348,7 +2424,11 @@ export type RecordingQuality = "standard" | "high" | "max"
 /**
  * Số liệu gửi mỗi giây khi đang quay (R07). Số lớn dùng f64 vì TS không có u64.
  */
-export type RecordingStats = { elapsedMs: number; bytes: number; freeBytes: number; segments: number; micMuted: boolean }
+export type RecordingStats = { elapsedMs: number; bytes: number; freeBytes: number; segments: number; micMuted: boolean; 
+/**
+ * R18 (v2): bộ đệm phát lại — số giây tối đa được giữ (0 = quay thường) và số giây đang có.
+ */
+bufferLimitSecs: number; bufferHeldSecs: number }
 export type RecoverableRecording = { projectDir: string; recordingDir: string; name: string; segments: number; estimatedDurationMs: number }
 export type RectArg = { x: number; y: number; width: number; height: number }
 /**

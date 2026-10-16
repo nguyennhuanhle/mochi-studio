@@ -49,6 +49,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2h") await roundH(c);
   if (mode === "v2i") await roundI(c);
   if (mode === "v2j") await roundJ(c);
+  if (mode === "v2k") await roundK(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -704,6 +705,74 @@ async function roundJ({ navigate, outDir, snap, log, sleep }: Ctx) {
     await sleep(800);
   } catch (e) {
     log.push(`v2j error: ${String(e)}`);
+  }
+  const s = await commands.settingsGet();
+  await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
+}
+
+/** Lượt K: mục bộ đệm phát lại ở màn thiết lập quay (không bật — bật là quay màn hình) + che bám vật thể trên
+ * video tổng hợp `phase7/ui/Follow.mochi` (`mochi-cli phase7-k` tạo sẵn; vật thể biến mất ở giây 5). */
+async function roundK({ navigate, outDir, snap, log, sleep }: Ctx) {
+  const root = outDir.replace(/[\\/]ui-snap.*$/, "");
+  try {
+    // ---- R18: chỉ màn thiết lập ----
+    navigate("/record");
+    await sleep(2500);
+    const h3 = [...document.querySelectorAll(".record-page h3")].find((x) => /bộ đệm|replay/i.test(x.textContent ?? ""));
+    const hint = h3?.nextElementSibling?.nextElementSibling?.textContent;
+    log.push(`R18 mục bộ đệm: ${h3 ? "có" : "KHÔNG CÓ"}; lựa chọn giữ: ${[...(h3?.nextElementSibling?.querySelectorAll("option") ?? [])].map((o) => o.textContent).join(", ")}; nút: ${h3?.nextElementSibling?.querySelector("button")?.textContent}; ghi chú: ${hint}`);
+    document.querySelectorAll(".record-page .thumb img, .record-page video").forEach((i) => i.remove());
+    h3?.scrollIntoView();
+    await sleep(400);
+    await snap("main", "v2k-0-record");
+    // ---- E28 ----
+    const open = await commands.projectOpen(`${root}/phase7/ui/Follow.mochi`);
+    if (open.status !== "ok") throw new Error(JSON.stringify(open.error));
+    navigate("/editor");
+    await sleep(5000);
+    const view = async () => (await commands.projectView())!;
+    await commands.playerSeek(Math.round(1 * T));
+    await sleep(1200);
+    const n0 = (await view()).project.clips.length;
+    byText<HTMLButtonElement>(".editor-toolbar button", /🎯/)?.click();
+    for (let i = 0; i < 40 && !document.querySelector(".track-frame img"); i++) await sleep(250);
+    await sleep(500);
+    // Khoanh vật thể ở giây 1: x 280–440, y 180–340 trên khung 1280×720 (vẽ bằng sự kiện con trỏ giả lập).
+    const f = document.querySelector<HTMLElement>(".track-frame")!;
+    const r = f.getBoundingClientRect();
+    const at = (x: number, y: number) => ({ clientX: r.left + (x / 1280) * r.width, clientY: r.top + (y / 720) * r.height, bubbles: true, pointerId: 1 });
+    f.dispatchEvent(new PointerEvent("pointerdown", at(280, 180)));
+    f.dispatchEvent(new PointerEvent("pointermove", at(360, 260)));
+    f.dispatchEvent(new PointerEvent("pointermove", at(440, 340)));
+    f.dispatchEvent(new PointerEvent("pointerup", at(440, 340)));
+    await sleep(400);
+    await snap("main", "v2k-1-box");
+    byText<HTMLButtonElement>(".track-dialog button", /^(bám theo|track)$/i)?.click();
+    for (let i = 0; i < 240 && !byText(".track-dialog p.small", /bám được|tracked/i); i++) await sleep(500);
+    await sleep(500);
+    log.push(`E28 kết quả: ${byText(".track-dialog p.small", /bám được|tracked/i)?.textContent}`);
+    await snap("main", "v2k-2-tracked");
+    byText<HTMLButtonElement>(".dialog-actions button", /áp dụng|apply/i)?.click();
+    await sleep(1500);
+    const v = await view();
+    const blur = v.project.clips.find((c) => c.content.type === "blur");
+    log.push(
+      `E28 áp dụng: ${n0} → ${v.project.clips.length} clip; vùng che ${blur ? `${(blur.start / T).toFixed(1)}–${((blur.start + (blur.sourceOut - blur.sourceIn)) / T).toFixed(1)} s, ${blur.keyframes?.length ?? 0} keyframe` : "KHÔNG CÓ"}; marker: ${JSON.stringify(v.project.markers?.map((m) => [+(m.at / T).toFixed(1), m.label]))}`,
+    );
+    await commands.playerSeek(Math.round(3 * T));
+    await sleep(1500);
+    if (blur) select(blur.id);
+    await sleep(800);
+    await snap("main", "v2k-3-applied");
+    key("z", true);
+    await sleep(1200);
+    const u = await view();
+    log.push(`E28 Ctrl+Z một lần: ${u.project.clips.length} clip, marker ${u.project.markers?.length ?? 0}`);
+    await commands.projectClose(false);
+    navigate("/");
+    await sleep(800);
+  } catch (e) {
+    log.push(`v2k error: ${String(e)}`);
   }
   const s = await commands.settingsGet();
   await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });

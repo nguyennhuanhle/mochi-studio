@@ -63,6 +63,7 @@ export default function Record() {
   // R15 (v2): tự dừng sau N phút, tự tạm dừng khi không có thao tác, hẹn giờ bắt đầu.
   const [autoStop, setAutoStop] = useState(0);
   const [idlePause, setIdlePause] = useState(0);
+  const [bufferSecs, setBufferSecs] = useState(60);
   const [schedule, setSchedule] = useState<ScheduledRecording | null>(null);
   // R14 (v2): teleprompter cần loại cửa sổ khỏi bản quay (Windows 10 2004+).
   const [excludeOk, setExcludeOk] = useState(true);
@@ -193,6 +194,19 @@ export default function Record() {
       autoStopMinutes: autoStop,
       idlePauseMinutes: idlePause,
     };
+  }
+
+  /** R18 (v2): bật bộ đệm phát lại với cấu hình đang chọn. */
+  async function startBuffer() {
+    const c = currentConfig();
+    if (!c) return;
+    setError(null);
+    setStarting(true);
+    cam.release();
+    micLevel.release();
+    const res = await commands.recorderStart({ ...c, replayBufferSecs: bufferSecs });
+    setStarting(false);
+    if (res.status === "error") setError(res.error);
   }
 
   async function setScheduled() {
@@ -577,6 +591,28 @@ export default function Record() {
           )}
           {scheduleError && <p className="warn small">{scheduleError}</p>}
           <p className="muted small">{t("record.scheduleHint")}</p>
+
+          {insertAt === null && (
+            <>
+              <h3>{t("record.bufferTitle")}</h3>
+              <div className="row wrap">
+                <label className="field inline">
+                  <span>{t("record.bufferKeep")}</span>
+                  <select value={bufferSecs} onChange={(e) => setBufferSecs(Number(e.target.value))}>
+                    {[30, 60, 120, 180, 300].map((n) => (
+                      <option key={n} value={n}>
+                        {n < 60 ? t("record.seconds", { n }) : t("record.minutes", { n: n / 60 })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button disabled={!targetValid || starting} onClick={startBuffer}>
+                  {t("record.bufferStart")}
+                </button>
+              </div>
+              <p className="muted small">{t("record.bufferHint", { key: hk?.saveReplay ?? "" })}</p>
+            </>
+          )}
 
           <h3>{t("record.frameTitle")}</h3>
           <label className="check">

@@ -88,7 +88,7 @@ pub async fn run() -> anyhow::Result<()> {
         app_audio_only: false,
         auto_stop_minutes: 0,
         idle_pause_minutes: 0,
-        target_project: target,
+        target_project: target, replay_buffer_secs: 0,
     };
     let service = RecorderService::new();
     let before = recordings(&pkg);

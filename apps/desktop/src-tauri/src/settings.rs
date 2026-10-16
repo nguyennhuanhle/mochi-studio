@@ -19,6 +19,8 @@ pub struct Hotkeys {
     pub draw: String,
     /// C01 (v2): chụp ảnh màn hình (lúc nào app cũng đang chạy)
     pub screenshot: String,
+    /// R18 (v2): lưu N giây gần nhất của bộ đệm phát lại
+    pub save_replay: String,
 }
 
 impl Default for Hotkeys {
@@ -29,6 +31,7 @@ impl Default for Hotkeys {
             cancel: "Shift+F10".into(),
             draw: "Ctrl+Shift+D".into(),
             screenshot: "Ctrl+Shift+F8".into(),
+            save_replay: "Ctrl+Shift+F10".into(),
         }
     }
 }

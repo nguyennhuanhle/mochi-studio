@@ -33,6 +33,10 @@ use tracing::{info, warn};
 /// Một bản quay ngắn hơn ngưỡng này → hỏi người dùng giữ hay bỏ.
 const MIN_KEEP_DURATION: Duration = Duration::from_secs(1);
 const MONITOR_INTERVAL: Duration = Duration::from_secs(1);
+/// R18 (v2): bộ đệm cuộn sang segment mới mỗi chừng này (segment cũ bị bỏ khi không còn cần).
+const BUFFER_ROLL: Duration = Duration::from_secs(20);
+/// R18 (v2): thư mục chứa bộ đệm đang chạy (trong thư mục lưu bản quay, ngoài danh sách khôi phục).
+pub const BUFFER_DIR: &str = ".mochi-buffer";
 
 #[derive(Clone)]
 pub struct RecorderService {
@@ -71,6 +75,22 @@ struct Session {
     follow: Option<crate::follow::Follow>,
     /// R15 (v2): lần cuối mic có tiếng nói (None = không thu mic).
     voice: Option<crate::idle::VoiceClock>,
+    /// R18 (v2): đang chạy bộ đệm phát lại.
+    buffer: Option<Buffer>,
+}
+
+struct Buffer {
+    /// Số giây giữ lại (giảm khi ổ sắp đầy).
+    keep: f64,
+    /// Số giây media đầu bản quay đã bỏ.
+    dropped: f64,
+}
+
+impl Session {
+    /// R18: số giây bộ đệm đang có.
+    fn buffer_held(&self) -> f64 {
+        self.buffer.as_ref().map_or(0.0, |b| (self.clock.elapsed().as_secs_f64() - b.dropped).clamp(0.0, b.keep))
+    }
 }
 
 #[derive(Default)]
@@ -197,11 +217,17 @@ impl RecorderService {
                 }
                 dir.clone()
             }
+            // R18 (v2): bộ đệm nằm riêng, chỉ thành project khi người dùng bấm lưu.
+            None if config.replay_buffer_secs > 0 => {
+                Self::clear_buffer(&config.output_root);
+                unique_project_dir(&config.output_root.join(BUFFER_DIR), &name)
+            }
             None => unique_project_dir(&config.output_root, &name),
         };
         let recording_id = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
         let recording_dir = project_dir.join("recordings").join(&recording_id);
         std::fs::create_dir_all(recording_dir.parent().unwrap()).map_err(RecorderError::internal)?;
+        let buffer = (config.replay_buffer_secs > 0).then(|| Buffer { keep: config.replay_buffer_secs as f64, dropped: 0.0 });
         std::fs::create_dir(&recording_dir).map_err(RecorderError::internal)?;
 
         let voice = config.mic.as_ref().map(|_| crate::idle::VoiceClock::default());
@@ -239,6 +265,7 @@ impl RecorderService {
             activity: Default::default(),
             follow,
             voice,
+            buffer,
         })
     }
 
@@ -385,6 +412,9 @@ impl RecorderService {
             watch_done = session.actor.done_fut();
             session.tasks.push(tokio::spawn(self.clone().monitor_loop()));
             session.tasks.push(tokio::spawn(self.clone().active_window_loop()));
+            if session.buffer.is_some() {
+                session.tasks.push(tokio::spawn(self.clone().buffer_loop()));
+            }
         }
         self.emit_state(RecorderState::Recording);
         info!("Recording started");
@@ -496,8 +526,8 @@ impl RecorderService {
         let session = self.take_session(RecorderState::Finalizing).await?;
         self.emit_state(RecorderState::Finalizing);
 
-        // Dừng trong lúc đếm ngược: chưa ghi gì → coi như hủy.
-        if !session.gate.is_armed() {
+        // Dừng trong lúc đếm ngược: chưa ghi gì → coi như hủy. R18: dừng bộ đệm = tắt, xóa dữ liệu đệm.
+        if !session.gate.is_armed() || session.buffer.is_some() {
             self.discard_session(session).await;
             return Err(RecorderError::NotRecording);
         }
@@ -536,6 +566,9 @@ impl RecorderService {
         if let Err(e) = tokio::fs::remove_dir_all(&doomed).await {
             warn!("Không xóa được {}: {e}", doomed.display());
         }
+        if let Some(parent) = doomed.parent().filter(|p| p.file_name().is_some_and(|n| n == BUFFER_DIR)) {
+            let _ = std::fs::remove_dir(parent);
+        }
         reset_global_capture_state();
         *self.inner.phase.lock().await = Phase::Idle;
         self.emit_state(RecorderState::Idle);
@@ -559,7 +592,7 @@ impl RecorderService {
         if let Some(since) = session.clock.paused_since.take() {
             session.clock.paused_total += since.elapsed();
         }
-        let duration = session.clock.elapsed();
+        let mut duration = session.clock.elapsed();
 
         let completed = session
             .actor
@@ -569,6 +602,9 @@ impl RecorderService {
                 detail: format!("stop: {e:#}"),
             })?;
         let recording_dir = completed.project_path.clone();
+        if session.buffer.is_some() {
+            crate::finalize::renumber_segments(&recording_dir).map_err(|e| RecorderError::Internal { detail: format!("finalize: {e}") })?;
+        }
         let remux_dir = recording_dir.clone();
         tokio::task::spawn_blocking(move || {
             cap_recording::recovery::RecoveryManager::remux_if_needed(&remux_dir)
@@ -582,6 +618,13 @@ impl RecorderService {
         crate::finalize::cleanup_recovery_workspaces(&recording_dir);
         crate::finalize::set_pretty_name(&recording_dir, &session.name);
         let mut activity = std::mem::take(&mut session.activity).finish(duration.as_secs_f64());
+        // R18 (v2): bản quay chỉ còn các segment bộ đệm giữ lại → dời mốc thời gian, cắt phần dư ở đầu.
+        if let Some(b) = &session.buffer {
+            activity.shift(b.dropped);
+            let held = (duration.as_secs_f64() - b.dropped).max(0.0);
+            activity.trim_start = (held - b.keep).max(0.0);
+            duration = Duration::from_secs_f64(held.min(b.keep));
+        }
         // R13: lựa chọn highlight lúc quay → mặc định cho clip của bản quay này.
         if session.config.cursor_highlight.enabled {
             activity.cursor_highlight = Some(session.config.cursor_highlight.clone().clamped());
@@ -600,6 +643,115 @@ impl RecorderService {
             too_short: duration < MIN_KEEP_DURATION,
             into_project: session.config.target_project.is_some(),
         })
+    }
+
+    /// R18 (v2): đang chạy bộ đệm phát lại.
+    pub async fn is_buffering(&self) -> bool {
+        matches!(&*self.inner.phase.lock().await, Phase::Active(s) if s.buffer.is_some())
+    }
+
+    /// R18 (v2): xóa bộ đệm còn sót (app tắt đột ngột khi bộ đệm đang chạy). Chỉ gọi khi không có phiên quay.
+    pub fn clear_buffer(output_root: &Path) {
+        let dir = output_root.join(BUFFER_DIR);
+        if dir.is_dir()
+            && let Err(e) = std::fs::remove_dir_all(&dir)
+        {
+            warn!("Không xóa được bộ đệm cũ {}: {e}", dir.display());
+        }
+    }
+
+    /// R18 (v2): lưu N giây gần nhất của bộ đệm thành project `name` trong thư mục lưu bản quay, rồi chạy
+    /// lại bộ đệm (trống) với cùng cấu hình.
+    pub async fn save_replay(&self, name: String) -> Result<FinishedRecording, RecorderError> {
+        {
+            let phase = self.inner.phase.lock().await;
+            let Phase::Active(s) = &*phase else {
+                return Err(RecorderError::NotRecording);
+            };
+            if s.buffer.is_none() || !matches!(s.state, RecorderState::Recording | RecorderState::Paused) {
+                return Err(RecorderError::NotRecording);
+            }
+            if s.buffer_held() < MIN_KEEP_DURATION.as_secs_f64() {
+                drop(phase);
+                self.warn(RecorderWarning::ReplayEmpty);
+                return Err(RecorderError::ReplayEmpty);
+            }
+        }
+        let mut session = self.take_session(RecorderState::Finalizing).await?;
+        self.emit_state(RecorderState::Finalizing);
+        let config = session.config.clone();
+        session.name = name.clone();
+        let result = self.finalize(session).await;
+        reset_global_capture_state();
+        let result = result.and_then(|rec| {
+            // Ra khỏi thư mục bộ đệm: <gốc>/<tên>.mochi (đổi tên thư mục, cùng ổ đĩa).
+            let dest = unique_project_dir(&config.output_root, &name);
+            std::fs::rename(&rec.project_dir, &dest).map_err(RecorderError::internal)?;
+            let _ = std::fs::remove_dir(config.output_root.join(BUFFER_DIR));
+            let rel = rec.recording_dir.strip_prefix(&rec.project_dir).map_err(RecorderError::internal)?.to_path_buf();
+            Ok(FinishedRecording { recording_dir: dest.join(rel), project_dir: dest, too_short: false, ..rec })
+        });
+        match &result {
+            Ok(rec) => self.emit(RecorderEvent::ReplaySaved { recording: rec.clone() }),
+            Err(e) => self.emit(RecorderEvent::Failed { error: e.clone() }),
+        }
+        // Chạy lại bộ đệm (không đếm ngược, thanh điều khiển giữ nguyên).
+        match self.prepare(config, "Replay".into()).await {
+            Ok(session) => {
+                *self.inner.phase.lock().await = Phase::Active(Box::new(session));
+                self.clone().run_countdown(0).await;
+            }
+            Err(e) => {
+                reset_global_capture_state();
+                *self.inner.phase.lock().await = Phase::Idle;
+                self.emit_state(RecorderState::Idle);
+                self.emit(RecorderEvent::Failed { error: e });
+            }
+        }
+        result
+    }
+
+    /// R18 (v2): cuộn segment định kỳ (tạm dừng + tiếp tục pipeline) và bỏ các segment cũ không còn cần.
+    /// Khoảng nghỉ lúc cuộn không tính vào đồng hồ bản quay (mốc thời gian phụ khớp với media).
+    async fn buffer_loop(self) {
+        loop {
+            tokio::time::sleep(BUFFER_ROLL).await;
+            let mut paused = false;
+            {
+                let mut phase = self.inner.phase.lock().await;
+                let Phase::Active(s) = &mut *phase else { return };
+                let Some(keep) = s.buffer.as_ref().map(|b| b.keep) else { return };
+                if s.state != RecorderState::Recording {
+                    continue;
+                }
+                let t0 = Instant::now();
+                if let Err(e) = s.actor.pause().await {
+                    warn!("bộ đệm: không cuộn được segment: {e:#}");
+                    continue;
+                }
+                if let Err(e) = s.actor.resume().await {
+                    warn!("bộ đệm: không quay tiếp được: {e:#}");
+                    s.state = RecorderState::Paused;
+                    s.clock.paused_since = Some(t0);
+                    paused = true;
+                } else {
+                    s.clock.paused_total += t0.elapsed();
+                    s.segments += 1;
+                }
+                match s.actor.mochi_drop_segments(keep).await {
+                    Ok(d) => {
+                        if let Some(b) = &mut s.buffer {
+                            b.dropped += d.dropped_secs;
+                        }
+                        s.segments = s.segments.saturating_sub(d.dropped_segments as u32);
+                    }
+                    Err(e) => warn!("bộ đệm: không bỏ được segment cũ: {e:#}"),
+                }
+            }
+            if paused {
+                self.emit_state(RecorderState::Paused);
+            }
+        }
     }
 
     /// Xóa một bản quay vừa finalize (người dùng chọn "Bỏ" bản quá ngắn).
@@ -623,9 +775,12 @@ impl RecorderService {
     async fn monitor_loop(self) {
         let mut displays = crate::finalize::display_snapshot();
         let mut disk_low_warned = false;
+        // Lần đầu chạy ngay (thanh điều khiển biết sớm phiên này là bộ đệm hay quay thường).
+        let mut tick = tokio::time::interval(MONITOR_INTERVAL);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            tokio::time::sleep(MONITOR_INTERVAL).await;
-            let (state, target, dir, root, elapsed, segments, mic_muted, auto_stop, idle_pause, voice) = {
+            tick.tick().await;
+            let (state, target, dir, root, elapsed, segments, mic_muted, auto_stop, idle_pause, voice, buffer) = {
                 let phase = self.inner.phase.lock().await;
                 let Phase::Active(s) = &*phase else { return };
                 (
@@ -639,6 +794,7 @@ impl RecorderService {
                     s.config.auto_stop_minutes,
                     s.config.idle_pause_minutes,
                     s.voice.clone(),
+                    s.buffer.as_ref().map(|b| (b.keep, s.buffer_held())),
                 )
             };
 
@@ -651,6 +807,8 @@ impl RecorderService {
                     free_bytes: free as f64,
                     segments,
                     mic_muted,
+                    buffer_limit_secs: buffer.map_or(0, |b| b.0 as u32),
+                    buffer_held_secs: buffer.map_or(0.0, |b| b.1),
                 },
             });
 
@@ -662,6 +820,17 @@ impl RecorderService {
                     let _ = this.stop().await;
                 });
                 return;
+            } else if free < disk::min_free_to_start() && buffer.is_some_and(|b| b.0 > 30.0) {
+                // R18 (v2): ổ sắp đầy → giảm bộ đệm (lần cuộn sau bỏ bớt segment) và báo.
+                let mut phase = self.inner.phase.lock().await;
+                if let Phase::Active(s) = &mut *phase
+                    && let Some(b) = &mut s.buffer
+                {
+                    b.keep = (b.keep / 2.0).max(30.0).round();
+                    let secs = b.keep as u32;
+                    drop(phase);
+                    self.warn(RecorderWarning::BufferReduced { secs });
+                }
             } else if free < disk::min_free_to_start() && !disk_low_warned {
                 disk_low_warned = true;
                 self.warn(RecorderWarning::DiskLow {
