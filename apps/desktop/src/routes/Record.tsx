@@ -42,6 +42,8 @@ export default function Record() {
   const [windows, setWindows] = useState<WindowInfo[]>([]);
   const [devices, setDevices] = useState<DeviceList>({ mics: [], cameras: [] });
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  // R01: ảnh xem trước cửa sổ đang chọn (để biết sắp quay cửa sổ nào).
+  const [winThumb, setWinThumb] = useState<{ id: string; src: string | null } | null>(null);
 
   const [tab, setTab] = useState<Tab>("display");
   const [target, setTarget] = useState<CaptureTarget | null>(null);
@@ -237,6 +239,13 @@ export default function Record() {
     };
   }, []);
 
+  useEffect(() => {
+    if (target?.kind !== "window") return setWinThumb(null);
+    const id = target.id;
+    setWinThumb({ id, src: null });
+    commands.recorderThumbnail(target).then((r) => setWinThumb((cur) => (cur?.id === id ? { id, src: r.status === "ok" ? r.data : null } : cur)));
+  }, [target]);
+
   async function refreshWindows() {
     setWindows(await commands.recorderListWindows());
   }
@@ -266,6 +275,16 @@ export default function Record() {
   }
 
   const hk = settings?.hotkeys;
+  const moreSummary = [
+    keystrokes !== "off" && t("record.keystrokes"),
+    autoStop > 0 && t("record.autoStop") + " " + t("record.minutes", { n: autoStop }),
+    idlePause > 0 && t("record.idlePause") + " " + t("record.minutes", { n: idlePause }),
+    schedule && t("record.schedule"),
+    frame && t("record.frameTitle"),
+    highlight.enabled && t("highlight.title"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="page record-page">
@@ -343,6 +362,12 @@ export default function Record() {
 
           {tab === "window" && (
             <>
+              {winThumb && (
+                <div className="window-preview">
+                  <div className="thumb">{winThumb.src ? <img src={winThumb.src} alt="" /> : <span className="muted small">…</span>}</div>
+                  <span className="muted small">{windows.find((w) => w.id === winThumb.id)?.title}</span>
+                </div>
+              )}
               <div className="row" style={{ justifyContent: "flex-end" }}>
                 <button onClick={refreshWindows}>{t("record.refresh")}</button>
               </div>
@@ -430,10 +455,11 @@ export default function Record() {
               ))}
             </select>
           </label>
+          {camera && (
           <div className="cam-preview">
-            {camera && !cam.error ? (
+            {!cam.error ? (
               <video ref={cam.videoRef} autoPlay muted playsInline />
-            ) : camera && cam.error === "denied" ? (
+            ) : cam.error === "denied" ? (
               <span className="warn small">
                 {t("record.previewDenied", { kind: t("device.camera") })}{" "}
                 <button className="link-btn" onClick={() => commands.openPrivacySettings("camera")}>
@@ -441,9 +467,10 @@ export default function Record() {
                 </button>
               </span>
             ) : (
-              <span className="muted">{camera ? t("record.previewFailed") : t("record.previewOff")}</span>
+              <span className="muted">{t(cam.error === "noFrames" ? "record.previewNoFrames" : "record.previewFailed")}</span>
             )}
           </div>
+          )}
 
           <label className="field">
             <span>{t("record.mic")}</span>
@@ -534,6 +561,12 @@ export default function Record() {
           </div>
           <p className="muted small">{t("record.qualityHint")}</p>
 
+          {/* Tùy chọn ít dùng gom lại để màn thiết lập không dài quá (nút Bắt đầu quay luôn thấy). */}
+          <details className="more-opts" id="record-more">
+            <summary>
+              <strong>{t("record.moreTitle")}</strong>
+              <span className="muted small">{moreSummary}</span>
+            </summary>
           <label className="field">
             <span>{t("record.keystrokes")}</span>
             <select value={keystrokes} onChange={(e) => chooseKeystrokes(e.target.value as KeystrokeMode)}>
@@ -627,6 +660,7 @@ export default function Record() {
           <h3>{t("highlight.title")}</h3>
           <HighlightControls value={highlight} onChange={setHighlight} />
           <p className="muted small">{t("highlight.recordHint")}</p>
+          </details>
 
           <p className="muted small">
             {t("record.saveTo")}: {settings?.outputRoot}

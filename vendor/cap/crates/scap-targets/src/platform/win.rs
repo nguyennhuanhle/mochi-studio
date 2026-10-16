@@ -9,7 +9,7 @@ use tracing::error;
 use windows::{
     Graphics::Capture::GraphicsCaptureItem,
     Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, TRUE, WPARAM},
+        Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, TRUE, WPARAM},
         Graphics::{
             Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
             Gdi::{
@@ -47,7 +47,8 @@ use windows::{
                 GetCursorPos, GetIconInfo, GetLayeredWindowAttributes, GetWindow,
                 GetWindowLongPtrW, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
                 GetWindowTextW, GetWindowThreadProcessId, HICON, ICONINFO, IsIconic,
-                IsWindowVisible, PrivateExtractIconsW, SendMessageW, WM_GETICON, WS_CHILD,
+                IsWindowVisible, PrivateExtractIconsW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW,
+                WM_GETICON, WS_CHILD,
                 WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WindowFromPoint,
             },
         },
@@ -562,6 +563,22 @@ impl WindowImpl {
     }
 
     pub fn app_icon(&self) -> Option<Vec<u8>> {
+        // [MOCHI] WM_GETICON có giới hạn 100 ms, bỏ qua cửa sổ đang treo (thay cho SendMessageW).
+        unsafe fn mochi_get_icon(hwnd: HWND, kind: usize) -> LRESULT {
+            let mut out = 0usize;
+            let ok = unsafe {
+                SendMessageTimeoutW(
+                    hwnd,
+                    WM_GETICON,
+                    WPARAM(kind),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                    100,
+                    Some(&mut out),
+                )
+            };
+            if ok.0 == 0 { LRESULT(0) } else { LRESULT(out as isize) }
+        }
         unsafe {
             // Target size for acceptable icon quality - early termination threshold
             const GOOD_SIZE_THRESHOLD: i32 = 256;
@@ -579,12 +596,8 @@ impl WindowImpl {
             }
 
             // Method 3: Try to get the window's large icon
-            let large_icon = SendMessageW(
-                self.0,
-                WM_GETICON,
-                Some(WPARAM(1usize)),
-                Some(LPARAM(0isize)),
-            ); // ICON_BIG = 1
+            // [MOCHI] SendMessageW chờ vô hạn nếu cửa sổ kia đang treo → liệt kê cửa sổ treo theo.
+            let large_icon = mochi_get_icon(self.0, 1); // ICON_BIG = 1
 
             if large_icon.0 != 0
                 && let Some(result) = self.hicon_to_png_bytes_optimized(HICON(large_icon.0 as _))
@@ -637,12 +650,7 @@ impl WindowImpl {
             }
 
             // Method 5: Try small window icon as fallback
-            let small_icon = SendMessageW(
-                self.0,
-                WM_GETICON,
-                Some(WPARAM(0usize)),
-                Some(LPARAM(0isize)),
-            ); // ICON_SMALL = 0
+            let small_icon = mochi_get_icon(self.0, 0); // ICON_SMALL = 0
 
             if small_icon.0 != 0
                 && let Some(result) = self.hicon_to_png_bytes_optimized(HICON(small_icon.0 as _))

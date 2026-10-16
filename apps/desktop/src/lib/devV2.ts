@@ -50,6 +50,7 @@ export async function runV2(mode: string, c: Ctx) {
   if (mode === "v2i") await roundI(c);
   if (mode === "v2j") await roundJ(c);
   if (mode === "v2k") await roundK(c);
+  if (mode === "v2fix") await roundFix(c);
 }
 
 /** Lượt C: teleprompter, quay bổ sung (chỉ màn thiết lập — không quay), mục "Nét vẽ" trong bảng thuộc tính. */
@@ -722,6 +723,8 @@ async function roundK({ navigate, outDir, snap, log, sleep }: Ctx) {
     const hint = h3?.nextElementSibling?.nextElementSibling?.textContent;
     log.push(`R18 mục bộ đệm: ${h3 ? "có" : "KHÔNG CÓ"}; lựa chọn giữ: ${[...(h3?.nextElementSibling?.querySelectorAll("option") ?? [])].map((o) => o.textContent).join(", ")}; nút: ${h3?.nextElementSibling?.querySelector("button")?.textContent}; ghi chú: ${hint}`);
     document.querySelectorAll(".record-page .thumb img, .record-page video").forEach((i) => i.remove());
+    const more = document.querySelector<HTMLDetailsElement>("#record-more");
+    if (more) more.open = true;
     h3?.scrollIntoView();
     await sleep(400);
     await snap("main", "v2k-0-record");
@@ -776,4 +779,52 @@ async function roundK({ navigate, outDir, snap, log, sleep }: Ctx) {
   }
   const s = await commands.settingsGet();
   await commands.settingsSet({ ...s, recentProjects: s.recentProjects.filter((p) => !/[\\/]recordings[\\/]/i.test(p)) });
+}
+
+/** Sửa lỗi người dùng báo (2026-10-16): mở lại khung chọn vùng liên tục từng làm treo app (hủy + tạo cửa sổ
+ * đan xen → deadlock trong Tauri). Không quay, không chụp màn hình: chỉ hiện lớp phủ của Mochi ~2 giây. */
+async function roundFix({ navigate, snap, log, sleep }: Ctx) {
+  const alive = async () => {
+    const t0 = performance.now();
+    const r = await Promise.race([commands.settingsGet().then(() => "ok"), sleep(3000).then(() => "TREO")]);
+    return `${r} (${Math.round(performance.now() - t0)} ms)`;
+  };
+  try {
+    navigate("/record");
+    await sleep(2500);
+    const displays = await commands.recorderListDisplays();
+    const id = displays[0]?.id;
+    if (!id) throw new Error("không có màn hình");
+    // Bốn lần mở liên tiếp, không chờ nhau (bấm "Chọn vùng…" nhiều lần).
+    const opens = [0, 1, 2, 3].map(() => commands.regionPickerOpen(id));
+    const results = await Promise.race([Promise.all(opens).then((r) => r.map((x) => x.status).join(",")), sleep(8000).then(() => "TREO")]);
+    log.push(`mở khung chọn vùng 4 lần liên tiếp: ${results}; app phản hồi: ${await alive()}`);
+    await sleep(800);
+    await commands.regionPickerFinish(null);
+    await sleep(500);
+    log.push(`đóng khung chọn vùng; app phản hồi: ${await alive()}`);
+    // Mở / đóng xen kẽ nhanh.
+    for (let i = 0; i < 3; i++) {
+      void commands.regionPickerOpen(id);
+      await sleep(60);
+      void commands.regionPickerFinish(null);
+    }
+    await sleep(1500);
+    await commands.regionPickerFinish(null);
+    log.push(`mở / đóng xen kẽ 3 lần; app phản hồi: ${await alive()}`);
+    const t1 = performance.now();
+    const wins = await commands.recorderListWindows();
+    log.push(`liệt kê cửa sổ: ${wins.length} cửa sổ, ${Math.round(performance.now() - t1)} ms (không ghi tên cửa sổ)`);
+    const more = document.querySelector<HTMLDetailsElement>("#record-more");
+    log.push(`mục "Tùy chọn khác": ${more ? (more.open ? "mở" : "thu gọn") : "KHÔNG CÓ"}; tóm tắt: ${more?.querySelector("summary")?.textContent}`);
+    const footer = document.querySelector<HTMLElement>(".record-footer");
+    const fr = footer?.getBoundingClientRect();
+    log.push(`nút Bắt đầu quay trong khung nhìn: ${fr ? fr.bottom <= window.innerHeight + 1 && fr.top >= 0 : "?"} (đáy ${Math.round(fr?.bottom ?? 0)} / cao cửa sổ ${window.innerHeight})`);
+    document.querySelectorAll(".record-page .thumb img, .record-page video").forEach((i) => i.remove());
+    await snap("main", "v2fix-record");
+  } catch (e) {
+    log.push(`v2fix error: ${String(e)}`);
+  }
+  navigate("/");
+  await sleep(500);
 }

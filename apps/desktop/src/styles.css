@@ -81,7 +81,11 @@ select, input[type="text"] {
 .cam-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .meter { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .meter-fill { height: 100%; background: linear-gradient(90deg, var(--ok), var(--warn-c) 80%, var(--danger)); transition: width 60ms linear; }
-.record-footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.record-footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; position: sticky; bottom: 0; z-index: 3; background: var(--bg); padding-block: 12px; border-top: 1px solid var(--border); }
+.window-preview { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 10px; align-items: center; }
+.more-opts { border-top: 1px solid var(--border); padding-top: 8px; }
+.more-opts > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding-block: 4px; }
+.more-opts[open] > summary { margin-bottom: 8px; }
 
 /* ---------- dialog / toast ---------- */
 .dialog-backdrop { position: fixed; inset: 0; background: #0007; display: grid; place-items: center; z-index: 50; padding: 16px; }

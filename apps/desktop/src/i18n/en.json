@@ -102,7 +102,9 @@
     "bufferTitle": "Replay buffer",
     "bufferKeep": "Keep",
     "bufferStart": "Start buffer",
-    "bufferHint": "Mochi records continuously but keeps only the most recent stretch; press {{key}} (or Save on the control bar) to save it as a new project. The control bar is always shown while buffering; turning the buffer off deletes buffered data right away. Captions / background analysis wait until the buffer is off."
+    "bufferHint": "Mochi records continuously but keeps only the most recent stretch; press {{key}} (or Save on the control bar) to save it as a new project. The control bar is always shown while buffering; turning the buffer off deletes buffered data right away. Captions / background analysis wait until the buffer is off.",
+    "moreTitle": "More options",
+    "previewNoFrames": "The webcam opened but sends no picture — check the privacy shutter, or whether another app (Zoom, Teams, Camera…) is using it."
   },
   "bar": {
     "pause": "Pause",

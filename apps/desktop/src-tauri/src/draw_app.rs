@@ -13,7 +13,8 @@ pub const DRAW_OVERLAY: &str = "draw-overlay";
 #[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
 pub struct DrawToggle;
 
-fn ensure_overlay(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+async fn ensure_overlay(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let _g = crate::win_ops::lock().await;
     if let Some(w) = app.get_webview_window(DRAW_OVERLAY) {
         return Some(w);
     }
@@ -48,16 +49,14 @@ pub async fn toggle(app: &AppHandle) {
     if app.state::<RecorderAppState>().service.state().await != RecorderState::Recording {
         return;
     }
-    if ensure_overlay(app).is_some() {
+    if ensure_overlay(app).await.is_some() {
         DrawToggle.emit(app).ok();
     }
 }
 
 /// Dừng / hủy quay → bỏ lớp vẽ.
-pub fn close(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(DRAW_OVERLAY) {
-        w.close().ok();
-    }
+pub async fn close(app: &AppHandle) {
+    crate::win_ops::destroy(app, DRAW_OVERLAY).await;
 }
 
 #[tauri::command]

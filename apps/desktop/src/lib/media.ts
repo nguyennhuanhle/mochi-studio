@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { commands } from "../bindings";
 
 /** Lỗi xem trước: "denied" = Windows chặn quyền (có nút mở Cài đặt), "failed" = lỗi khác. */
-export type PreviewError = "denied" | "failed" | null;
+export type PreviewError = "denied" | "failed" | "noFrames" | null;
 
 function previewError(e: unknown): PreviewError {
   const name = (e as { name?: string })?.name;
@@ -56,6 +56,11 @@ export function useCameraPreview(name: string | null) {
         if (cancelled) return stream.getTracks().forEach((t) => t.stop());
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
+        // Mở được webcam nhưng không có khung hình (nắp che, driver kẹt, app khác giữ độc quyền) → báo thay vì ô đen.
+        setTimeout(() => {
+          const v = videoRef.current;
+          if (!cancelled && streamRef.current === stream && v && v.videoWidth === 0) setError("noFrames");
+        }, 5000);
       } catch (e) {
         if (!cancelled) setError(previewError(e));
       }

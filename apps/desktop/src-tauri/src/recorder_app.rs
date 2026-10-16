@@ -59,7 +59,7 @@ pub fn setup(app: &AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Ok(event) = rx.recv().await {
-            on_recorder_event(&handle, &event);
+            on_recorder_event(&handle, &event).await;
             RecorderEventMsg(event).emit(&handle).ok();
         }
     });
@@ -71,7 +71,7 @@ pub fn setup(app: &AppHandle) {
     }
 }
 
-fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
+async fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
     match event {
         RecorderEvent::StateChanged { state } => {
             crate::jobs_app::on_recorder_state(app, *state);
@@ -80,16 +80,16 @@ fn on_recorder_event(app: &AppHandle, event: &RecorderEvent) {
             match state {
             RecorderState::Countdown => {
                 hide_main_for_recording(app);
-                show_recorder_bar(app);
-                show_countdown(app);
+                show_recorder_bar(app).await;
+                show_countdown(app).await;
             }
             RecorderState::Recording | RecorderState::Paused => {
-                close_window(app, COUNTDOWN);
+                close_window(app, COUNTDOWN).await;
             }
             RecorderState::Idle => {
-                close_window(app, COUNTDOWN);
-                close_window(app, RECORDER_BAR);
-                crate::draw_app::close(app);
+                close_window(app, COUNTDOWN).await;
+                close_window(app, RECORDER_BAR).await;
+                crate::draw_app::close(app).await;
                 restore_main(app);
             }
             RecorderState::Preparing | RecorderState::Finalizing => {}
@@ -128,13 +128,15 @@ pub fn recorder_list_displays() -> Vec<DisplayInfo> {
     targets::list_displays()
 }
 
-#[tauri::command]
+// Liệt kê cửa sổ / thiết bị có thể chậm hoặc kẹt (driver, app khác đang treo) → không chạy trên luồng chính.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn recorder_list_windows() -> Vec<WindowInfo> {
     targets::list_windows()
 }
 
-#[tauri::command]
+// Liệt kê cửa sổ / thiết bị có thể chậm hoặc kẹt (driver, app khác đang treo) → không chạy trên luồng chính.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn recorder_list_devices() -> DeviceList {
     targets::list_devices()
@@ -405,17 +407,21 @@ pub fn hotkeys_set(
 
 #[tauri::command]
 #[specta::specta]
-pub fn region_picker_open(app: AppHandle, display_id: String) -> Result<(), String> {
+pub async fn region_picker_open(app: AppHandle, display_id: String) -> Result<(), String> {
     let display = targets::list_displays()
         .into_iter()
         .find(|d| d.id == display_id)
         .ok_or("không thấy màn hình")?;
-    close_window(&app, REGION_PICKER);
+    // Hủy khung cũ (nếu còn) và tạo khung mới dưới cùng một khóa — xem `win_ops`.
+    let _g = crate::win_ops::lock().await;
+    crate::win_ops::destroy_locked(&app, REGION_PICKER).await;
     let route = format!("/region-picker?display={display_id}");
     let window = overlay_builder(&app, REGION_PICKER, &route)
         .focused(true)
         .build()
         .map_err(|e| e.to_string())?;
+    // Con trỏ dấu cộng ngay khi khung hiện (CSS của trang chỉ có tác dụng sau khi chuột di chuyển trong webview).
+    window.set_cursor_icon(tauri::CursorIcon::Crosshair).ok();
     window
         .set_position(PhysicalPosition::new(
             display.physical_x as i32,
@@ -435,8 +441,8 @@ pub fn region_picker_open(app: AppHandle, display_id: String) -> Result<(), Stri
 
 #[tauri::command]
 #[specta::specta]
-pub fn region_picker_finish(app: AppHandle, area: Option<CaptureTarget>) {
-    close_window(&app, REGION_PICKER);
+pub async fn region_picker_finish(app: AppHandle, area: Option<CaptureTarget>) {
+    close_window(&app, REGION_PICKER).await;
     RegionSelected(area).emit(&app).ok();
     if let Some(main) = app.get_webview_window(MAIN) {
         main.set_focus().ok();
@@ -473,7 +479,8 @@ fn overlay_builder<'a>(app: &'a AppHandle, label: &'a str, route: &str) -> Webvi
         .visible(false)
 }
 
-fn show_recorder_bar(app: &AppHandle) {
+async fn show_recorder_bar(app: &AppHandle) {
+    let _g = crate::win_ops::lock().await;
     if app.get_webview_window(RECORDER_BAR).is_some() {
         return;
     }
@@ -490,7 +497,8 @@ fn show_recorder_bar(app: &AppHandle) {
     crate::capture_exclude::show(&window);
 }
 
-fn show_countdown(app: &AppHandle) {
+async fn show_countdown(app: &AppHandle) {
+    let _g = crate::win_ops::lock().await;
     if app.get_webview_window(COUNTDOWN).is_some() {
         return;
     }
@@ -550,10 +558,8 @@ fn restore_main(app: &AppHandle) {
     }
 }
 
-fn close_window(app: &AppHandle, label: &str) {
-    if let Some(w) = app.get_webview_window(label) {
-        w.destroy().ok();
-    }
+async fn close_window(app: &AppHandle, label: &str) {
+    crate::win_ops::destroy(app, label).await;
 }
 
 // ---------------- phím tắt toàn cục (R04) ----------------

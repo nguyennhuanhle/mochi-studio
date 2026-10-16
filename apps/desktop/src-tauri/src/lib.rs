@@ -20,6 +20,7 @@ mod schedule_app;
 mod settings;
 mod single_instance;
 mod teleprompter_app;
+mod win_ops;
 
 use specta_typescript::Typescript;
 use tauri::Manager;
@@ -253,6 +254,16 @@ pub async fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Cửa sổ phụ bị đóng từ hệ điều hành (nút ×, Alt+F4) → hủy qua `win_ops` để không trùng lúc đang
+            // tạo một cửa sổ khác (Tauri treo nếu hai việc đó xảy ra cùng lúc).
+            if window.label() != recorder_app::MAIN
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                api.prevent_close();
+                let (app, label) = (window.app_handle().clone(), window.label().to_string());
+                tauri::async_runtime::spawn(async move { win_ops::destroy(&app, &label).await });
+                return;
+            }
             if window.label() == recorder_app::MAIN
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && let Err(error) = editor_app::save_on_exit(window.app_handle())

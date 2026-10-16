@@ -102,7 +102,9 @@
     "bufferTitle": "Bộ đệm phát lại",
     "bufferKeep": "Giữ",
     "bufferStart": "Bật bộ đệm",
-    "bufferHint": "App quay liên tục nhưng chỉ giữ đoạn gần nhất; bấm {{key}} (hoặc nút Lưu trên thanh điều khiển) để lưu đoạn đó thành project mới. Thanh điều khiển luôn hiện khi bộ đệm chạy; tắt bộ đệm thì dữ liệu đệm bị xóa ngay. Phụ đề / phân tích nền chờ tới khi tắt bộ đệm."
+    "bufferHint": "App quay liên tục nhưng chỉ giữ đoạn gần nhất; bấm {{key}} (hoặc nút Lưu trên thanh điều khiển) để lưu đoạn đó thành project mới. Thanh điều khiển luôn hiện khi bộ đệm chạy; tắt bộ đệm thì dữ liệu đệm bị xóa ngay. Phụ đề / phân tích nền chờ tới khi tắt bộ đệm.",
+    "moreTitle": "Tùy chọn khác",
+    "previewNoFrames": "Đã mở webcam nhưng không nhận được hình — kiểm tra nắp che webcam, hoặc app khác (Zoom, Teams, Camera…) đang dùng nó."
   },
   "bar": {
     "pause": "Tạm dừng",

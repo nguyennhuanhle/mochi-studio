@@ -47,6 +47,7 @@ pub async fn teleprompter_open(app: AppHandle) -> Result<(), String> {
     if !crate::capture_exclude::supported() {
         return Err("unsupported".into());
     }
+    let _g = crate::win_ops::lock().await;
     if let Some(w) = app.get_webview_window(TELEPROMPTER) {
         crate::capture_exclude::show(&w);
         w.set_focus().ok();

@@ -255,6 +255,7 @@ pub async fn steps_start_only(app: AppHandle) -> Result<(), String> {
     if let Some(main) = app.get_webview_window(crate::recorder_app::MAIN) {
         main.minimize().ok();
     }
+    let _g = crate::win_ops::lock().await;
     if let Ok(bar) = WebviewWindowBuilder::new(&app, STEPS_BAR, WebviewUrl::App("index.html".into()))
         .initialization_script("if (!location.hash || location.hash === '#/') location.hash = '#/steps-bar';")
         .title("Mochi Studio")
@@ -279,10 +280,8 @@ pub async fn steps_start_only(app: AppHandle) -> Result<(), String> {
 /// Dừng ghi bước (chỉ ghi bước) → mở trình sửa.
 #[tauri::command]
 #[specta::specta]
-pub fn steps_stop(app: AppHandle) -> Option<PathBuf> {
-    if let Some(w) = app.get_webview_window(STEPS_BAR) {
-        w.destroy().ok();
-    }
+pub async fn steps_stop(app: AppHandle) -> Option<PathBuf> {
+    crate::win_ops::destroy(&app, STEPS_BAR).await;
     let dir = stop_session(&app, None);
     if let Some(main) = app.get_webview_window(crate::recorder_app::MAIN) {
         main.unminimize().ok();

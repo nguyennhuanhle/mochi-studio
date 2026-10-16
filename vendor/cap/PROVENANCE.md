@@ -36,6 +36,7 @@ Mỗi lần sửa code vendor PHẢI ghi thêm vào bảng này.
 | `crates/rendering/src/lib.rs` | `ProjectUniforms::mochi_screen_to_output()` — đổi điểm trên khung màn hình đã quay sang pixel khung đầu ra (dùng `source_uv_to_target` như con trỏ) | R12 v2: Mochi vẽ nét vẽ lúc quay đi theo zoom / cắt / đệm |
 | `crates/project/src/configuration.rs` (`ProjectConfiguration.mochi_camera_framing`) + `crates/rendering/src/lib.rs` (`mochi_face_crop`, gọi ngay sau khi tính `crop_bounds` của webcam) | Khung cắt webcam thu quanh tâm / cỡ nội suy từ danh sách điểm [giây, x, y, cỡ]; rỗng = như Cap | E24 v2: webcam đóng khung theo mặt |
 | `crates/recording/src/studio_recording.rs` (`MochiDropSegments`, `ActorHandle::mochi_drop_segments`) | Bỏ các segment đã xong cũ nhất khỏi danh sách của actor và xóa thư mục `segment-*` của chúng, miễn phần còn lại ≥ N giây media; trả về số giây đã bỏ / còn giữ | R18 v2: bộ đệm phát lại chỉ giữ N giây gần nhất (Mochi cuộn segment bằng tạm dừng / tiếp tục) |
+| `crates/scap-targets/src/platform/win.rs` (`Window::app_icon`) | `WM_GETICON` gửi bằng `SendMessageTimeoutW` (100 ms, `SMTO_ABORTIFHUNG`) thay cho `SendMessageW` | Một cửa sổ đang treo của app khác làm việc liệt kê cửa sổ (tab "Cửa sổ" khi chọn vùng quay) treo theo |
 
 Mọi chỗ sửa trong code được đánh dấu `[MOCHI]` (tìm: `grep -rn "\[MOCHI\]" vendor/cap`).
 

@@ -126,6 +126,7 @@ pub async fn start(app: &AppHandle, hide_main: bool) -> Result<(), String> {
         ),
     };
     *app.state::<SnipState>().frozen.lock().unwrap() = Some(Frozen { display: display.clone(), image, windows, restore_main });
+    let _g = crate::win_ops::lock().await;
     let window = WebviewWindowBuilder::new(app, SNIP, WebviewUrl::App("index.html".into()))
         .initialization_script("if (!location.hash || location.hash === '#/') location.hash = '#/snip';")
         .title("Mochi Studio")
@@ -162,10 +163,8 @@ pub async fn snip_init(app: AppHandle) -> Result<SnipInit, String> {
     Ok(SnipInit { width: f.image.width(), height: f.image.height(), image: data_url(&f.image, true)?, windows: f.windows.clone(), can_scroll: !recording })
 }
 
-fn finish_windows(app: &AppHandle, restore: bool) {
-    if let Some(w) = app.get_webview_window(SNIP) {
-        w.destroy().ok();
-    }
+async fn finish_windows(app: &AppHandle, restore: bool) {
+    crate::win_ops::destroy(app, SNIP).await;
     if let Some(main) = app.get_webview_window(crate::recorder_app::MAIN)
         && restore
     {
@@ -181,11 +180,11 @@ fn finish_windows(app: &AppHandle, restore: bool) {
 pub async fn snip_finish(app: AppHandle, area: Option<SnipRect>, scroll: bool) -> Result<(), String> {
     let frozen = app.state::<SnipState>().frozen.lock().unwrap().take();
     let Some(f) = frozen else {
-        finish_windows(&app, false);
+        finish_windows(&app, false).await;
         return Ok(());
     };
     let Some(r) = area else {
-        finish_windows(&app, f.restore_main);
+        finish_windows(&app, f.restore_main).await;
         return Ok(());
     };
     let (iw, ih) = (f.image.width(), f.image.height());
@@ -194,21 +193,21 @@ pub async fn snip_finish(app: AppHandle, area: Option<SnipRect>, scroll: bool) -
     let w = (r.w.max(1.0) as u32).min(iw - x);
     let h = (r.h.max(1.0) as u32).min(ih - y);
     if w < 8 || h < 8 {
-        finish_windows(&app, f.restore_main);
+        finish_windows(&app, f.restore_main).await;
         return Err("vùng quá nhỏ".into());
     }
     if scroll {
         if app.state::<RecorderAppState>().service.state().await != RecorderState::Idle {
-            finish_windows(&app, f.restore_main);
+            finish_windows(&app, f.restore_main).await;
             return Err("recording".into());
         }
-        finish_windows(&app, false);
+        finish_windows(&app, false).await;
         let app2 = app.clone();
         tauri::async_runtime::spawn(async move {
             let result = scroll_capture(&app2, &f.display, (x, y, w, h)).await;
-            close_scroll_bar(&app2);
+            close_scroll_bar(&app2).await;
             if f.restore_main {
-                finish_windows(&app2, true);
+                finish_windows(&app2, true).await;
             }
             match result {
                 Ok((path, note)) => {
@@ -223,7 +222,7 @@ pub async fn snip_finish(app: AppHandle, area: Option<SnipRect>, scroll: bool) -
     let crop = image::imageops::crop_imm(&f.image, x, y, w, h).to_image();
     let path = new_path(&app, "")?;
     crop.save(&path).map_err(|e| e.to_string())?;
-    finish_windows(&app, f.restore_main);
+    finish_windows(&app, f.restore_main).await;
     show_main(&app);
     SnipSaved { path, note: None }.emit(&app).ok();
     Ok(())
@@ -237,10 +236,8 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-fn close_scroll_bar(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(SCROLL_BAR) {
-        w.destroy().ok();
-    }
+async fn close_scroll_bar(app: &AppHandle) {
+    crate::win_ops::destroy(app, SCROLL_BAR).await;
 }
 
 #[tauri::command]
@@ -258,6 +255,7 @@ async fn scroll_capture(app: &AppHandle, display: &DisplayInfo, (x, y, w, h): (u
     let state = app.state::<SnipState>();
     state.stop.store(false, Ordering::Relaxed);
     // Thanh "Đang chụp cuộn… Dừng" ở mép trên màn hình, không lọt vào ảnh chụp (Windows 10 2004+).
+    let g = crate::win_ops::lock().await;
     if let Ok(bar) = WebviewWindowBuilder::new(app, SCROLL_BAR, WebviewUrl::App("index.html".into()))
         .initialization_script("if (!location.hash || location.hash === '#/') location.hash = '#/scroll-bar';")
         .title("Mochi Studio")
@@ -274,6 +272,7 @@ async fn scroll_capture(app: &AppHandle, display: &DisplayInfo, (x, y, w, h): (u
         bar.set_position(PhysicalPosition::new(display.physical_x as i32 + (display.physical_width as i32 - 360) / 2, display.physical_y as i32 + 12)).ok();
         crate::capture_exclude::show(&bar);
     }
+    drop(g);
     let grab = || async {
         let img = mochi_recorder::snip::capture_display(&display.id).await.map_err(|e| e.to_string())?;
         Ok::<Vec<u8>, String>(image::imageops::crop_imm(&img, x, y, w, h).to_image().into_raw())
